@@ -1,0 +1,45 @@
+# Optional metrics and traces. From the repository root:
+#   docker compose -f docker-compose.yml -f infra/observability/compose.yaml up -d
+# Paths are relative to the first file. Everything is bound to this machine only.
+services:
+  scheduler:
+    environment:
+      MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yaml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=2d
+      - --storage.tsdb.retention.size=512MB
+    volumes: ["./infra/observability/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+    mem_limit: 128m
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    command: --config /etc/jaeger.yaml
+    environment: {GOMEMLIMIT: 160MiB}
+    volumes: ["./infra/observability/jaeger.yaml:/etc/jaeger.yaml:ro"]
+    ports: ["127.0.0.1:16686:16686"]
+    mem_limit: 192m
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    environment:
+      # Read-only without a login. There is no admin account to guess.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GOMEMLIMIT: 200MiB
+    volumes:
+      - ./infra/observability/datasources.yaml:/etc/grafana/provisioning/datasources/rebase.yaml:ro
+      - ./infra/observability/dashboards.yaml:/etc/grafana/provisioning/dashboards/rebase.yaml:ro
+      - ./infra/observability/dashboards:/etc/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+    mem_limit: 256m

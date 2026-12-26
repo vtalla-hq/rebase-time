@@ -1,0 +1,35 @@
+# Jaeger 2 is an OpenTelemetry Collector with trace storage and a web page added, so one container
+# does both jobs. Traces live in memory and are lost on restart.
+service:
+  extensions: [jaeger_storage, jaeger_query, healthcheckv2]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [jaeger_storage_exporter]
+
+extensions:
+  healthcheckv2:
+    use_v2: true
+    http: {endpoint: 0.0.0.0:13133}
+  jaeger_storage:
+    backends:
+      recent:
+        memory: {max_traces: 5000}
+  jaeger_query:
+    storage: {traces: recent}
+
+receivers:
+  otlp:
+    protocols:
+      http: {endpoint: 0.0.0.0:4318}
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 150
+  batch:
+
+exporters:
+  jaeger_storage_exporter:
+    trace_storage: recent
