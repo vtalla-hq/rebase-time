@@ -1,0 +1,26 @@
+#!/bin/bash
+# Body of the SSM document rebase-deploy. SSM checks GitSha against a pattern, then fills it in.
+set -euo pipefail
+export HOME=/root # SSM leaves it unset, and git and docker need it
+sha="{{ GitSha }}"
+
+[ -d /opt/rebase/.git ] || git clone --quiet "${repository_url}" /opt/rebase
+cd /opt/rebase
+git fetch --quiet origin main
+git merge-base --is-ancestor "$sha" origin/main || { echo "$sha is not on main"; exit 1; }
+git checkout --quiet --detach "$sha"
+
+secret() {
+  aws ssm get-parameter --region "${region}" --name "/rebase/$1" --with-decryption \
+    --query Parameter.Value --output text
+}
+REBASE_DB_PASSWORD=$(secret db-password)
+REBASE_JWT_SECRET=$(secret jwt-secret)
+SPRING_PROFILES_ACTIVE=aws # any name but dev, which hands a token to whoever asks
+export REBASE_DB_PASSWORD REBASE_JWT_SECRET SPRING_PROFILES_ACTIVE
+
+compose() { docker compose -f docker-compose.yml -f infra/aws/compose.yaml "$@"; }
+# One at a time: two Maven builds at once would not fit in 4 GB beside the running services.
+for service in $(compose config --services); do compose build --quiet "$service"; done
+compose up -d --no-build --remove-orphans --wait --wait-timeout 600
+docker image prune -f # layers of the previous deploy, on a host that runs nothing else

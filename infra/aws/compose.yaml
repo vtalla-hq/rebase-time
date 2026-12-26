@@ -1,0 +1,6 @@
+# Added on the AWS host, where the containers must come back after a reboot.
+services:
+  postgres:
+    restart: unless-stopped
+  kafka:
+    restart: unless-stopped

@@ -1,0 +1,55 @@
+#!/bin/bash
+# First boot. No secrets here: anyone who can describe the instance can read this.
+set -euxo pipefail
+
+dnf -y install docker git amazon-cloudwatch-agent
+
+# Room for a Maven build next to the running services.
+dd if=/dev/zero of=/swapfile bs=1M count=2048
+chmod 600 /swapfile
+mkswap /swapfile
+swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+# Amazon Linux has no Compose package.
+plugins=/usr/local/lib/docker/cli-plugins
+mkdir -p "$plugins"
+curl -fsSL -o "$plugins/docker-compose" \
+  https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-aarch64
+curl -fsSL -o "$plugins/docker-buildx" \
+  https://github.com/docker/buildx/releases/download/v0.39.1/buildx-v0.39.1.linux-arm64
+sha256sum -c - <<SUMS
+e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce  $plugins/docker-compose
+05c88e0f9152825e609a1cdb391faf14d5f94d23d071eaecb87bae69d98da8b8  $plugins/docker-buildx
+SUMS
+chmod +x "$plugins"/*
+
+mkdir -p /etc/docker
+cat > /etc/docker/daemon.json <<'JSON'
+{
+  "log-driver": "awslogs",
+  "log-opts": {
+    "awslogs-region": "${region}",
+    "awslogs-group": "${log_group}",
+    "tag": "{{.Name}}",
+    "mode": "non-blocking"
+  }
+}
+JSON
+systemctl enable --now docker
+
+cat > /opt/aws/amazon-cloudwatch-agent/etc/rebase.json <<'JSON'
+{
+  "agent": {"metrics_collection_interval": 60},
+  "metrics": {
+    "namespace": "${metric_namespace}",
+    "append_dimensions": {"InstanceId": "$${aws:InstanceId}"},
+    "metrics_collected": {
+      "mem": {"measurement": ["mem_used_percent"]},
+      "disk": {"measurement": ["used_percent"], "resources": ["/"], "drop_device": true}
+    }
+  }
+}
+JSON
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+  -a fetch-config -m ec2 -s -c file:/opt/aws/amazon-cloudwatch-agent/etc/rebase.json
