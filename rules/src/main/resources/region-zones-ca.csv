@@ -1,0 +1,20 @@
+# Region code, zones in use there (most populous first).
+# Drawn from zone.tab comments and the northamerica commentary in tzdata 2026f. Links such as
+# America/Yellowknife, America/Thunder_Bay and America/Rainy_River are covered by their targets.
+# BC: Peace region = Dawson_Creek, Fort Nelson, Creston = Phoenix-style, East Kootenay = Edmonton.
+BC,America/Vancouver America/Edmonton America/Dawson_Creek America/Creston America/Fort_Nelson
+AB,America/Edmonton
+SK,America/Regina America/Swift_Current America/Edmonton America/Winnipeg
+MB,America/Winnipeg
+# ON: the northwest follows Winnipeg; Atikokan and Pickle Lake stay on UTC-5.
+ON,America/Toronto America/Winnipeg America/Atikokan
+# QC: Lower North Shore = Blanc-Sablon, Magdalen Islands = Halifax.
+QC,America/Toronto America/Halifax America/Blanc-Sablon
+NB,America/Moncton
+NS,America/Halifax America/Glace_Bay
+PE,America/Halifax
+NL,America/St_Johns America/Goose_Bay
+YT,America/Whitehorse America/Dawson
+# NT: Yellowknife and most of the territory link to Edmonton; Inuvik changed one release later.
+NT,America/Edmonton America/Inuvik
+NU,America/Iqaluit America/Rankin_Inlet America/Cambridge_Bay America/Resolute America/Atikokan
