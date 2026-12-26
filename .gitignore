@@ -1,0 +1,19 @@
+PROMPT.md
+target/
+node_modules/
+dist/
+.env
+*.log
+*.iml
+.idea/
+.vscode/
+.settings/
+.classpath
+.project
+.claude/settings.local.json
+.terraform/
+*.tfstate*
+*.tfvars
+# generated data, including the hidden answer key
+/data/
+*.key.csv
