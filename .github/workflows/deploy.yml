@@ -1,0 +1,74 @@
+# Manual only, and it has never run: there is no AWS account behind this project.
+# It needs a full commit hash, a typed confirmation, and a secret and variable that are not set.
+name: Deploy to AWS
+
+on:
+  workflow_dispatch:
+    inputs:
+      git_sha:
+        description: Full 40-character commit hash on main
+        required: true
+        type: string
+      confirm:
+        description: Type "deploy to aws". This changes a server that costs money
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Refuse anything but a deliberate request
+        env:
+          GIT_SHA: ${{ inputs.git_sha }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || fail "Start this from main."
+          [ "$CONFIRM" = "deploy to aws" ] || fail "Confirmation text does not match."
+          [[ "$GIT_SHA" =~ ^[0-9a-f]{40}$ ]] || fail "Give the full commit hash."
+
+  deploy:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: production
+    permissions:
+      id-token: write # exchanged for a short-lived AWS role, so no AWS key is stored
+    env:
+      AWS_REGION: ca-central-1
+      INSTANCE_ID: ${{ vars.AWS_INSTANCE_ID }}
+      GIT_SHA: ${{ inputs.git_sha }}
+    steps:
+      - name: Stop if AWS is not set up
+        env:
+          ROLE: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          if [ -z "$ROLE" ] || [ -z "$INSTANCE_ID" ]; then
+            echo "::error::The production environment has no AWS_DEPLOY_ROLE_ARN secret or AWS_INSTANCE_ID variable. See infra/README.md."
+            exit 1
+          fi
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Build and start the commit on the instance
+        run: |
+          id=$(aws ssm send-command --document-name rebase-deploy --instance-ids "$INSTANCE_ID" \
+            --parameters "GitSha=$GIT_SHA" --query Command.CommandId --output text)
+          status=Pending
+          while [[ "$status" =~ ^(Pending|InProgress|Delayed)$ ]]; do
+            sleep 15
+            status=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" \
+              --query Status --output text)
+          done
+          aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text
+          [ "$status" = Success ] || { echo "::error::Deploy ended as $status"; exit 1; }

@@ -1,0 +1,49 @@
+name: Infra
+
+on:
+  push:
+    branches: [main]
+    paths: &paths [infra/**, docker-compose.yml, .github/workflows/infra.yml]
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra/aws
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+      # No AWS credentials here: the provider is mocked, and nothing is planned or applied.
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false -lockfile=readonly
+      - run: terraform validate
+      - run: terraform test
+
+  observability:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      REBASE_DB_PASSWORD: unused
+      REBASE_JWT_SECRET: unused
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker compose -f docker-compose.yml -f infra/observability/compose.yaml -f infra/aws/compose.yaml config --quiet
+      - run: >
+          docker run --rm -v "$PWD/infra/observability:/c:ro" --entrypoint promtool
+          prom/prometheus:v3.17.0 check config /c/prometheus.yaml
+      - run: >
+          docker run --rm -v "$PWD/infra/observability:/c:ro"
+          jaegertracing/jaeger:2.23.0 validate --config /c/jaeger.yaml
