@@ -10,4 +10,38 @@
   </parent>
 
   <artifactId>seed</artifactId>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.github.vtallahq.rebase</groupId>
+      <artifactId>rules</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.assertj</groupId>
+      <artifactId>assertj-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <classifier>exec</classifier>
+          <mainClass>io.github.vtallahq.rebase.seed.SeedCli</mainClass>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
 </project>
