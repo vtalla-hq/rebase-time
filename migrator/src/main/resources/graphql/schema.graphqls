@@ -1,0 +1,124 @@
+"UTC instant, for example 2027-01-04T16:00:00Z"
+scalar Instant
+"Local date and time without an offset, for example 2027-01-04T09:00:00"
+scalar LocalDateTime
+"Any JSON value"
+scalar JSON
+
+type Query {
+  migrations(first: Int = 20): [Migration!]!
+  migration(id: ID!): Migration
+  payment(id: ID!): Payment
+  "Newest first."
+  audit(migrationId: ID, paymentId: ID, first: Int = 50, after: ID): AuditPage!
+}
+
+type Migration {
+  id: ID!
+  name: String!
+  fromTzdb: String!
+  toTzdb: String!
+  status: MigrationStatus!
+  rolloutPercent: Int!
+  pauseReason: String
+  createdBy: String!
+  createdAt: Instant!
+  approvedBy: String
+  approvedAt: Instant
+  finishedAt: Instant
+  "One entry per state that has rows."
+  counts: [StateCount!]!
+  rows(state: RowState, classification: Classification, reasonCode: String, first: Int = 50, after: ID): RowPage!
+}
+
+type StateCount {
+  state: RowState!
+  count: Int!
+}
+
+type RowPage {
+  items: [MigrationRow!]!
+  nextCursor: ID
+}
+
+type MigrationRow {
+  payment: Payment!
+  classification: Classification!
+  state: RowState!
+  reasonCode: String!
+  reason: String!
+  zoneId: String
+  intendedLocal: LocalDateTime
+  oldDueAt: Instant!
+  proposedDueAt: Instant
+  candidates: JSON!
+  evidence: JSON!
+  lateAction: LateAction
+  "True if undo is still possible right now."
+  reversible: Boolean!
+  movedAt: Instant
+  verifiedAt: Instant
+  revertedAt: Instant
+  decidedBy: String
+  decidedAt: Instant
+  lastError: String
+}
+
+type Payment {
+  id: ID!
+  customer: Customer!
+  paymentType: String!
+  payee: String!
+  amountCents: Float!
+  currency: String!
+  storageCase: StorageCase!
+  dueAt: Instant!
+  localDateTime: LocalDateTime
+  zoneId: String
+  occurrenceNo: Int!
+  status: PaymentStatus!
+  heldReason: String
+  writtenAt: Instant!
+  writerAppVersion: String!
+  tzdbVersion: String
+  runs: [PaymentRun!]!
+}
+
+type Customer {
+  id: ID!
+  displayName: String!
+  region: String!
+}
+
+type PaymentRun {
+  runKey: ID!
+  occurrenceNo: Int!
+  dueAt: Instant!
+  ranAt: Instant!
+  amountCents: Float!
+}
+
+type AuditPage {
+  items: [AuditEntry!]!
+  nextCursor: ID
+}
+
+type AuditEntry {
+  id: ID!
+  at: Instant!
+  actor: String!
+  action: String!
+  migrationId: ID
+  paymentId: ID
+  oldValue: JSON
+  newValue: JSON
+  reason: String!
+  approvedBy: String
+}
+
+enum MigrationStatus { SCANNING READY RUNNING PAUSED COMPLETED CANCELLED REVERTING REVERTED }
+enum RowState { UNAFFECTED NEEDS_REVIEW PLANNED CLAIMED MOVED VERIFIED REVERTED OVERTAKEN REJECTED }
+enum Classification { UNAFFECTED REPAIRABLE NEEDS_HUMAN }
+enum LateAction { RUN_NOW SKIP_NOTIFY ASK }
+enum StorageCase { LOCAL_ZONE UTC_ZONE UTC_ONLY RECURRING }
+enum PaymentStatus { SCHEDULED HELD COMPLETED SKIPPED CANCELLED }

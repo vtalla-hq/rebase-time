@@ -1,0 +1,504 @@
+openapi: 3.1.0
+info:
+  title: Rebase
+  version: 0.1.0
+  description: |
+    All money is fake. Tag `scheduler` is implemented on port 8080. Tag `migrator` is the
+    specification for port 8081. See CONTRACT.md for states and roles.
+servers:
+  - url: http://localhost:8080
+    description: scheduler
+  - url: http://localhost:8081
+    description: migrator
+security:
+  - bearer: []
+paths:
+  /api/v1/dev/token:
+    post:
+      tags: [scheduler]
+      summary: Get a token (dev profile only, otherwise not found)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject, role]
+              properties:
+                subject: {type: string}
+                role: {enum: [operator, auditor]}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accessToken, tokenType, expiresIn]
+                properties:
+                  accessToken: {type: string}
+                  tokenType: {const: Bearer}
+                  expiresIn: {type: integer, description: seconds}
+  /api/v1/customers:
+    post:
+      tags: [scheduler]
+      summary: Add a synthetic customer (operator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [displayName, region]
+              properties:
+                displayName: {type: string, maxLength: 200}
+                region: {type: string, pattern: '^[A-Z]{2}(-[A-Z0-9]{1,3})?$', example: BC}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/Customer'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/customers/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [scheduler]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Customer'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/payments:
+    post:
+      tags: [scheduler]
+      summary: Book a one-time or recurring payment in local time (operator)
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          description: Repeat the same key and body to get the same payment back with 200. A different body gives 409.
+          schema: {type: string, minLength: 1, maxLength: 200}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewPayment'}
+      responses:
+        '201': {description: Booked, content: {application/json: {schema: {$ref: '#/components/schemas/Payment'}}}}
+        '200': {description: Already booked with this key, content: {application/json: {schema: {$ref: '#/components/schemas/Payment'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    get:
+      tags: [scheduler]
+      summary: List payments, ordered by ID
+      parameters:
+        - {name: customerId, in: query, schema: {type: string, format: uuid}}
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/PaymentStatus'}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Payment'}}
+                  nextCursor: {type: [string, 'null'], format: uuid}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/payments/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [scheduler]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Payment'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/payments/{id}/runs:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [scheduler]
+      summary: Every run of this payment, oldest occurrence first
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Run'}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/payments/{id}/cancel:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [scheduler]
+      summary: Cancel a SCHEDULED or HELD payment (operator)
+      requestBody: {$ref: '#/components/requestBodies/Reason'}
+      responses:
+        '200': {description: Cancelled, content: {application/json: {schema: {$ref: '#/components/schemas/Payment'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/payments/{id}/decision:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [scheduler]
+      summary: Answer a HELD payment (operator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, reason]
+              properties:
+                decision: {enum: [RUN_NOW, SKIP]}
+                reason: {type: string, minLength: 1, maxLength: 500}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Payment'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+
+  /api/v1/migrations:
+    post:
+      tags: [migrator]
+      summary: Start a scan (operator). Poll until status is READY. 409 if another migration is active
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, fromTzdb, toTzdb]
+              properties:
+                name: {type: string, maxLength: 200}
+                fromTzdb: {type: string, description: Oldest rules the writers may have used, example: 2025c}
+                toTzdb: {type: string, example: 2026f}
+                batchSize: {type: integer, minimum: 1, maximum: 10000, default: 100}
+      responses:
+        '202': {description: Scanning, content: {application/json: {schema: {$ref: '#/components/schemas/Migration'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    get:
+      tags: [migrator]
+      summary: All migrations, newest first
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Migration'}}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/migrations/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [migrator]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Migration'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/migrations/{id}/start:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [migrator]
+      summary: Approve and run, or resume, up to a share of rows (operator). From READY or PAUSED
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [percent]
+              properties:
+                percent: {type: integer, minimum: 1, maximum: 100, description: 1 is the trial. Cannot go down}
+      responses:
+        '200': {description: RUNNING, content: {application/json: {schema: {$ref: '#/components/schemas/Migration'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/migrations/{id}/pause:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [migrator]
+      summary: Stop after the current batch (operator)
+      requestBody: {$ref: '#/components/requestBodies/Reason'}
+      responses:
+        '200': {description: PAUSED, content: {application/json: {schema: {$ref: '#/components/schemas/Migration'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/migrations/{id}/cancel:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [migrator]
+      summary: Drop a migration that has moved nothing (operator). From SCANNING or READY
+      requestBody: {$ref: '#/components/requestBodies/Reason'}
+      responses:
+        '200': {description: CANCELLED, content: {application/json: {schema: {$ref: '#/components/schemas/Migration'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/migrations/{id}/revert:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [migrator]
+      summary: Undo every row that can still be undone (operator). From PAUSED or COMPLETED
+      requestBody: {$ref: '#/components/requestBodies/Reason'}
+      responses:
+        '202': {description: REVERTING, content: {application/json: {schema: {$ref: '#/components/schemas/Migration'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/migrations/{id}/rows:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [migrator]
+      parameters:
+        - {name: state, in: query, schema: {$ref: '#/components/schemas/RowState'}}
+        - {name: classification, in: query, schema: {$ref: '#/components/schemas/Classification'}}
+        - {name: reasonCode, in: query, schema: {type: string}}
+        - {$ref: '#/components/parameters/Cursor'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/MigrationRow'}}
+                  nextCursor: {type: [string, 'null'], format: uuid}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/migrations/{id}/rows/{paymentId}/decision:
+    parameters: [{$ref: '#/components/parameters/Id'}, {$ref: '#/components/parameters/PaymentId'}]
+    post:
+      tags: [migrator]
+      summary: Answer a NEEDS_REVIEW row (operator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, reason]
+              properties:
+                decision: {enum: [APPROVE, REJECT]}
+                dueAt: {type: string, format: date-time, description: Required for APPROVE. Any future instant; normally one of the candidates}
+                reason: {type: string, minLength: 1, maxLength: 500}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/MigrationRow'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/migrations/{id}/rows/{paymentId}/revert:
+    parameters: [{$ref: '#/components/parameters/Id'}, {$ref: '#/components/parameters/PaymentId'}]
+    post:
+      tags: [migrator]
+      summary: Undo one row (operator). 409 if it is no longer reversible
+      requestBody: {$ref: '#/components/requestBodies/Reason'}
+      responses:
+        '200': {description: REVERTED, content: {application/json: {schema: {$ref: '#/components/schemas/MigrationRow'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/audit:
+    get:
+      tags: [migrator]
+      summary: Audit log, newest first
+      parameters:
+        - {name: migrationId, in: query, schema: {type: string, format: uuid}}
+        - {name: paymentId, in: query, schema: {type: string, format: uuid}}
+        - {name: cursor, in: query, schema: {type: integer, format: int64}}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/AuditEntry'}}
+                  nextCursor: {type: [integer, 'null'], format: int64}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/late-policies:
+    get:
+      tags: [migrator]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/LatePolicy'}}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /api/v1/late-policies/{paymentType}:
+    parameters: [{name: paymentType, in: path, required: true, schema: {type: string}}]
+    put:
+      tags: [migrator]
+      summary: Change the policy of an existing payment type (operator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [policy]
+              properties:
+                policy: {$ref: '#/components/schemas/LateAction'}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/LatePolicy'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    Id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    PaymentId: {name: paymentId, in: path, required: true, schema: {type: string, format: uuid}}
+    Cursor: {name: cursor, in: query, description: nextCursor of the previous page, schema: {type: string, format: uuid}}
+    Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+  requestBodies:
+    Reason:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [reason]
+            properties:
+              reason: {type: string, minLength: 1, maxLength: 500}
+  responses:
+    Problem:
+      description: RFC 9457 problem
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            properties:
+              type: {type: string}
+              title: {type: string}
+              status: {type: integer}
+              detail: {type: string}
+              instance: {type: string}
+  schemas:
+    PaymentStatus: {enum: [SCHEDULED, HELD, COMPLETED, SKIPPED, CANCELLED]}
+    MigrationStatus: {enum: [SCANNING, READY, RUNNING, PAUSED, COMPLETED, CANCELLED, REVERTING, REVERTED]}
+    RowState: {enum: [UNAFFECTED, NEEDS_REVIEW, PLANNED, CLAIMED, MOVED, VERIFIED, REVERTED, OVERTAKEN, REJECTED]}
+    Classification: {enum: [UNAFFECTED, REPAIRABLE, NEEDS_HUMAN]}
+    LateAction: {enum: [RUN_NOW, SKIP_NOTIFY, ASK]}
+    Customer:
+      type: object
+      required: [id, displayName, region]
+      properties:
+        id: {type: string, format: uuid}
+        displayName: {type: string}
+        region: {type: string}
+    Recurrence:
+      type: object
+      required: [frequency, interval, startDate, localTime]
+      properties:
+        frequency: {enum: [DAILY, WEEKLY, MONTHLY]}
+        interval: {type: integer, minimum: 1, maximum: 1000}
+        startDate: {type: string, format: date, description: Also the first occurrence}
+        endDate: {type: [string, 'null'], format: date, description: Last day allowed}
+        localTime: {type: string, example: '09:00:00'}
+    NewPayment:
+      type: object
+      description: Give exactly one of localDateTime and recurrence.
+      required: [customerId, paymentType, payee, amountCents, zoneId]
+      properties:
+        customerId: {type: string, format: uuid}
+        paymentType: {enum: [BILL, RENT, TRANSFER, PAYROLL]}
+        payee: {type: string, maxLength: 200}
+        amountCents: {type: integer, format: int64, minimum: 1}
+        currency: {type: string, pattern: '^[A-Z]{3}$', default: CAD}
+        zoneId: {type: string, example: America/Vancouver}
+        localDateTime: {type: string, example: '2027-01-04T09:00:00'}
+        recurrence: {$ref: '#/components/schemas/Recurrence'}
+    Payment:
+      type: object
+      required: [id, customerId, paymentType, payee, amountCents, currency, storageCase, dueAt, occurrenceNo, status, writtenAt, writerAppVersion, rowVersion]
+      properties:
+        id: {type: string, format: uuid}
+        customerId: {type: string, format: uuid}
+        paymentType: {type: string}
+        payee: {type: string}
+        amountCents: {type: integer, format: int64}
+        currency: {type: string}
+        storageCase: {enum: [LOCAL_ZONE, UTC_ZONE, UTC_ONLY, RECURRING]}
+        dueAt: {type: string, format: date-time}
+        localDateTime: {type: [string, 'null']}
+        zoneId: {type: [string, 'null']}
+        recurrence: {oneOf: [{$ref: '#/components/schemas/Recurrence'}, {type: 'null'}]}
+        occurrenceNo: {type: integer}
+        status: {$ref: '#/components/schemas/PaymentStatus'}
+        heldReason: {type: [string, 'null']}
+        writtenAt: {type: string, format: date-time}
+        writerAppVersion: {type: string}
+        tzdbVersion: {type: [string, 'null']}
+        rowVersion: {type: integer, format: int64}
+    Run:
+      type: object
+      required: [runKey, occurrenceNo, dueAt, ranAt, amountCents]
+      properties:
+        runKey: {type: string}
+        occurrenceNo: {type: integer}
+        dueAt: {type: string, format: date-time}
+        ranAt: {type: string, format: date-time}
+        amountCents: {type: integer, format: int64}
+    Migration:
+      type: object
+      required: [id, name, fromTzdb, toTzdb, status, rolloutPercent, batchSize, createdBy, createdAt, counts]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        fromTzdb: {type: string}
+        toTzdb: {type: string}
+        status: {$ref: '#/components/schemas/MigrationStatus'}
+        rolloutPercent: {type: integer}
+        batchSize: {type: integer}
+        pauseReason: {type: [string, 'null']}
+        createdBy: {type: string}
+        createdAt: {type: string, format: date-time}
+        approvedBy: {type: [string, 'null']}
+        approvedAt: {type: [string, 'null'], format: date-time}
+        finishedAt: {type: [string, 'null'], format: date-time}
+        counts:
+          type: object
+          description: Rows per state. States with no rows are left out.
+          additionalProperties: {type: integer}
+          example: {UNAFFECTED: 900, PLANNED: 80, NEEDS_REVIEW: 20}
+    MigrationRow:
+      type: object
+      required: [migrationId, paymentId, classification, state, reasonCode, reason, oldDueAt, candidates, evidence, reversible]
+      properties:
+        migrationId: {type: string, format: uuid}
+        paymentId: {type: string, format: uuid}
+        classification: {$ref: '#/components/schemas/Classification'}
+        state: {$ref: '#/components/schemas/RowState'}
+        reasonCode: {type: string, description: A constant of rules' Reason enum}
+        reason: {type: string}
+        zoneId: {type: [string, 'null']}
+        intendedLocal: {type: [string, 'null'], example: '2027-01-04T09:00:00'}
+        oldDueAt: {type: string, format: date-time}
+        proposedDueAt: {type: [string, 'null'], format: date-time}
+        candidates:
+          type: array
+          items:
+            type: object
+            required: [zoneId, local, tzVersions, score]
+            properties:
+              zoneId: {type: string}
+              local: {type: string}
+              correctedUtc: {type: [string, 'null'], format: date-time}
+              tzVersions: {type: array, items: {type: string}}
+              score: {type: number}
+        evidence:
+          type: array
+          items:
+            type: object
+            required: [kind, points, detail]
+            properties:
+              kind: {type: string}
+              supports: {type: [string, 'null']}
+              points: {type: number}
+              detail: {type: string}
+        lateAction: {oneOf: [{$ref: '#/components/schemas/LateAction'}, {type: 'null'}]}
+        reversible: {type: boolean}
+        movedAt: {type: [string, 'null'], format: date-time}
+        verifiedAt: {type: [string, 'null'], format: date-time}
+        revertedAt: {type: [string, 'null'], format: date-time}
+        decidedBy: {type: [string, 'null']}
+        decidedAt: {type: [string, 'null'], format: date-time}
+        lastError: {type: [string, 'null']}
+    LatePolicy:
+      type: object
+      required: [paymentType, policy]
+      properties:
+        paymentType: {type: string}
+        policy: {$ref: '#/components/schemas/LateAction'}
+    AuditEntry:
+      type: object
+      required: [id, at, actor, action, reason]
+      properties:
+        id: {type: integer, format: int64}
+        at: {type: string, format: date-time}
+        actor: {type: string}
+        action: {type: string}
+        migrationId: {type: [string, 'null'], format: uuid}
+        paymentId: {type: [string, 'null'], format: uuid}
+        oldValue: {type: [object, 'null']}
+        newValue: {type: [object, 'null']}
+        reason: {type: string}
+        approvedBy: {type: [string, 'null']}
