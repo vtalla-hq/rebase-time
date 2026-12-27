@@ -6,7 +6,7 @@ import { go, href } from '../route'
 import { formatUtc } from '../time'
 import { ActionDialog } from '../ui/ActionDialog'
 import { Loading, PageHeading, Problem } from '../ui/common'
-import { count, standing, STATE, states, STATUS } from '../words'
+import { count, standing, STATE, states, statusLabel } from '../words'
 import { RowBrowser } from './RowBrowser'
 
 type Action = 'trial' | 'continue' | 'pause' | 'cancel' | 'revert'
@@ -64,9 +64,10 @@ function Controls({ m }: { m: Migration }) {
             <input name="percent" type="number" inputMode="numeric" min={Math.max(1, m.rolloutPercent)} max={100} defaultValue={100} />
           </label>
           <p>It is at {m.rolloutPercent}% now. The share can’t go down.</p>
+          {states(m, 'MOVED') > 0 && <p className="note">Payments that failed the check are checked again, unless they were accepted. If one is still wrong, moving stops again.</p>}
           {review > 0 && (
             <p className="note">
-              {count(review, 'payment')} still {review === 1 ? 'needs' : 'need'} a person. At 100% the migration finishes without them, and they run at their stored time.
+              {count(review, 'payment')} still {review === 1 ? 'needs' : 'need'} a person. At 100% the rest moves, then the migration stays open until every one is decided. Until then, each runs at its stored time.
             </p>
           )}
         </ActionDialog>
@@ -153,7 +154,7 @@ export function MigrationPage({ id, query }: { id: string; query: URLSearchParam
       <div className="standing">
         {step === null ? (
           <p className="steps">
-            <b>{STATUS[m.status]}</b>
+            <b>{statusLabel(m)}</b>
           </p>
         ) : (
           <ol className="steps" aria-label="Progress">

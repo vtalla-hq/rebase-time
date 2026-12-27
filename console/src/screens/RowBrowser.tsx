@@ -38,7 +38,7 @@ function Row({ row, selected, onSelect }: { row: MigrationRow; selected: boolean
         {reasonTitle(row.reasonCode)}
       </td>
       <td role="cell" className="c-state">
-        <StateLabel state={row.state} />
+        <StateLabel row={row} />
       </td>
     </tr>
   )

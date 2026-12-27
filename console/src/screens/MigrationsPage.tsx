@@ -5,7 +5,7 @@ import { useCanWrite, useSession } from '../api/session'
 import { go, href } from '../route'
 import { formatUtc } from '../time'
 import { Loading, PageHeading, Problem } from '../ui/common'
-import { states, STATUS } from '../words'
+import { states, statusLabel } from '../words'
 
 function NewDryRun({ onClose }: { onClose: () => void }) {
   const { api } = useSession()
@@ -113,7 +113,7 @@ export function MigrationsPage() {
                   </a>
                 </th>
                 <td role="cell" data-label="Rules">{m.fromTzdb} to {m.toTzdb}</td>
-                <td role="cell" data-label="Status"><b>{STATUS[m.status]}</b></td>
+                <td role="cell" data-label="Status"><b>{statusLabel(m)}</b></td>
                 <td role="cell" data-label="Rollout" className="num">{m.rolloutPercent}%</td>
                 <td role="cell" data-label="To move" className="num">{states(m, 'PLANNED', 'CLAIMED').toLocaleString('en-CA')}</td>
                 <td role="cell" data-label="Moved" className="num">{states(m, 'MOVED', 'VERIFIED').toLocaleString('en-CA')}</td>

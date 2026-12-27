@@ -5,7 +5,7 @@
  */
 import type { AuditEntry, Fetch, Migration, MigrationRow } from '../api/client'
 import type { Role } from '../api/session'
-import { instant, toIso } from '../time'
+import { HOUR, instant, toIso } from '../time'
 import { makeRows, random, uuid, type DemoRow } from './data'
 
 /** Fixed, so the January 2027 payments are always in the future. */
@@ -27,6 +27,8 @@ interface Stored {
   m: Omit<Migration, 'counts'>
   rows: DemoRow[]
   polls: number
+  /** A payment that something else rewrites after its move, so the check has something to find. */
+  tampered?: string
 }
 
 export function createMockServer(options: { size?: number; delayMs?: number } = {}): Fetch {
@@ -54,6 +56,23 @@ export function createMockServer(options: { size?: number; delayMs?: number } = 
     log({ at, actor: 'system:migrator', action: 'ROW_MOVED', migrationId: s.m.id, paymentId: r.row.paymentId, oldValue: old, newValue: { dueAt: r.payment.dueAt, tzdbVersion: s.m.toTzdb }, reason: r.row.reason, approvedBy: r.row.decidedBy ?? s.m.approvedBy ?? null })
   }
 
+  /** Moved rows that still fail the check, minus those someone accepted. */
+  const failing = (s: Stored) =>
+    s.rows.filter((r) => ['MOVED', 'VERIFIED'].includes(r.row.state) && !r.row.failureAcceptedBy && r.payment.dueAt !== r.row.proposedDueAt)
+
+  const check = (s: Stored) => {
+    const wrong = failing(s)
+    for (const r of wrong) {
+      const lastError = `It is stored as ${r.payment.dueAt} instead of ${r.row.proposedDueAt}`
+      r.row = { ...r.row, state: 'MOVED', verifiedAt: null, lastError }
+      log({ actor: 'system:migrator', action: 'VERIFY_FAILED', migrationId: s.m.id, paymentId: r.row.paymentId, oldValue: { dueAt: r.row.proposedDueAt }, newValue: { dueAt: r.payment.dueAt, status: 'SCHEDULED' }, reason: lastError })
+    }
+    if (wrong.length) {
+      Object.assign(s.m, { status: 'PAUSED', pauseReason: `${wrong.length} moved payments did not pass verification. Correct, undo or accept each one, then resume` })
+    }
+    return wrong.length === 0
+  }
+
   const undo = (s: Stored, r: DemoRow, actor: string, reason: string) => {
     log({ actor, action: 'ROW_REVERTED', migrationId: s.m.id, paymentId: r.row.paymentId, oldValue: { dueAt: r.payment.dueAt }, newValue: { dueAt: r.row.oldDueAt }, reason })
     r.payment = { ...r.payment, dueAt: r.row.oldDueAt, tzdbVersion: null, rowVersion: r.payment.rowVersion + 1 }
@@ -68,12 +87,14 @@ export function createMockServer(options: { size?: number; delayMs?: number } = 
       s.rows = makeRows(s.m, size, 11)
       s.m.status = 'READY'
     } else if (s.m.status === 'RUNNING') {
-      waiting(s).slice(0, BATCH).forEach((r) => move(s, r, now()))
-      if (!waiting(s).length) {
-        s.m.status = s.m.rolloutPercent < 100 ? 'PAUSED' : 'COMPLETED'
-        s.m.pauseReason = s.m.rolloutPercent < 100 ? `${s.m.rolloutPercent}% finished` : null
-        s.m.finishedAt = s.m.status === 'COMPLETED' ? now() : null
+      for (const r of waiting(s).slice(0, BATCH)) {
+        move(s, r, now())
+        if (r.row.paymentId === s.tampered) r.payment = { ...r.payment, dueAt: toIso(instant(r.payment.dueAt) + HOUR) }
       }
+      if (!check(s) || waiting(s).length) return
+      if (s.m.rolloutPercent < 100) Object.assign(s.m, { status: 'PAUSED', pauseReason: `Rollout to ${s.m.rolloutPercent}% is done` })
+      // At 100% it stays RUNNING while anyone still has to answer.
+      else if (!s.rows.some((r) => r.row.state === 'NEEDS_REVIEW')) Object.assign(s.m, { status: 'COMPLETED', finishedAt: now() })
     } else if (s.m.status === 'REVERTING') {
       const left = s.rows.filter((r) => r.row.reversible)
       left.slice(0, BATCH).forEach((r) => undo(s, r, s.m.approvedBy ?? 'demo.operator', s.m.pauseReason ?? 'undo'))
@@ -100,6 +121,7 @@ export function createMockServer(options: { size?: number; delayMs?: number } = 
   const dropped = add({ name: 'Alberta only (wrong start release)', fromTzdb: '2026b', toTzdb: '2026c', status: 'CANCELLED', createdAt: '2026-07-20T15:10:09Z', finishedAt: '2026-07-20T15:31:52Z' }, 4, 0)
   log({ at: '2026-07-20T15:31:52Z', actor: 'demo.operator', action: 'MIGRATION_CANCELLED', migrationId: dropped.m.id, reason: 'Some rows were written with 2025c. Scan again from there.' })
   const current = add({ name: 'Prairies, NWT and BC to 2026f', fromTzdb: '2025c', toTzdb: '2026f', status: 'READY', createdAt: '2026-12-26T17:41:20Z' }, 5, size)
+  current.tampered = current.rows.findLast((r) => r.row.state === 'PLANNED')?.row.paymentId
   log({ at: '2026-12-26T17:41:20Z', actor: 'demo.operator', action: 'MIGRATION_CREATED', migrationId: current.m.id, reason: 'Prairies, NWT and BC to 2026f' })
 
   const text = (body: Record<string, unknown>, field: string, max: number) => {
@@ -168,6 +190,13 @@ export function createMockServer(options: { size?: number; delayMs?: number } = 
       if (rowVerb === 'revert') {
         if (!r.row.reversible) throw new Refusal(409, 'This row can no longer be undone')
         undo(s, r, actor, reason)
+        return [200, r.row]
+      }
+      if (body.decision === 'ACCEPT_FAILURE') {
+        requireStatus(s, 'PAUSED')
+        if (r.row.state !== 'MOVED' || !r.row.lastError || r.row.failureAcceptedBy) throw new Refusal(409, 'The row has no failed verification to accept')
+        r.row = { ...r.row, failureAcceptedBy: actor }
+        log({ actor, action: 'ROW_FAILURE_ACCEPTED', migrationId: id, paymentId: paymentId!, oldValue: { lastError: r.row.lastError }, reason, approvedBy: actor })
         return [200, r.row]
       }
       if (r.row.state !== 'NEEDS_REVIEW') throw new Refusal(409, `The row is ${r.row.state}`)

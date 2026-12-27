@@ -4,7 +4,7 @@ import { unwrap } from '../api/client'
 import { usePayment, useWrite } from '../api/queries'
 import { useCanWrite, useSession } from '../api/session'
 import { href } from '../route'
-import { customerClock, formatDate, formatLocal, formatOffset, formatSpan, formatTime, formatUtc, instant, onClock, wallClock, type Clock } from '../time'
+import { customerClock, formatDate, formatLocal, formatOffset, formatSpan, formatTime, formatUtc, instant, onClock, wallClock, withPlainTimes, type Clock } from '../time'
 import { ActionDialog } from '../ui/ActionDialog'
 import { shortId, StateLabel } from '../ui/common'
 import { Timeline } from '../ui/Timeline'
@@ -26,6 +26,7 @@ function verdict(row: MigrationRow, clock: Clock | null): string {
   if (old === due) return `Runs at ${after}. That is right.`
   const off = `${formatSpan(old - due)} ${old > due ? 'late' : 'early'}`
   if (row.state === 'REVERTED') return `Put back to ${before}, which is ${off}.`
+  if (row.state === 'MOVED' && row.lastError) return `Moved from ${before} to ${after}, but the check afterwards failed.`
   if (row.state === 'MOVED' || row.state === 'VERIFIED') return `Moved from ${before} to ${after}. It would have run ${off}.`
   return `Would run at ${before}, ${off}. Move it to ${after}.`
 }
@@ -66,6 +67,7 @@ export function RowDetail({ row, migration, onClose, onDecided }: Props) {
   const canWrite = useCanWrite()
   const heading = useRef<HTMLHeadingElement>(null)
   const [undoing, setUndoing] = useState(false)
+  const [accepting, setAccepting] = useState(false)
   const payment = usePayment(row.paymentId)
   const clock = customerClock(row)
   const undo = useWrite((reason: string) =>
@@ -76,6 +78,16 @@ export function RowDetail({ row, migration, onClose, onDecided }: Props) {
       }),
     ),
   )
+
+  const accept = useWrite((reason: string) =>
+    unwrap(
+      api.POST('/api/v1/migrations/{id}/rows/{paymentId}/decision', {
+        params: { path: { id: row.migrationId, paymentId: row.paymentId } },
+        body: { decision: 'ACCEPT_FAILURE', reason },
+      }),
+    ),
+  )
+  const failed = row.state === 'MOVED' && !!row.lastError
 
   useEffect(() => {
     heading.current?.focus({ preventScroll: true })
@@ -95,7 +107,7 @@ export function RowDetail({ row, migration, onClose, onDecided }: Props) {
       className="detail"
       aria-labelledby="detail-title"
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && !undoing) onClose()
+        if (e.key === 'Escape' && !undoing && !accepting) onClose()
       }}
     >
       <header>
@@ -104,7 +116,7 @@ export function RowDetail({ row, migration, onClose, onDecided }: Props) {
         </h2>
         <button onClick={onClose}>Close</button>
       </header>
-      <StateLabel state={row.state} />
+      <StateLabel row={row} />
       {p && (
         <p className="quiet">
           {p.payee}, ${(p.amountCents / 100).toFixed(2)} {p.currency}
@@ -113,7 +125,36 @@ export function RowDetail({ row, migration, onClose, onDecided }: Props) {
       <p className="verdict">{verdict(row, clock)}</p>
       <Timeline row={row} />
       {row.lateAction && <p>{LATE[row.lateAction] ?? row.lateAction}</p>}
-      {row.lastError && <p className="error">Last error: {row.lastError}</p>}
+      {row.lastError && !failed && <p className="error">Last error: {withPlainTimes(row.lastError)}</p>}
+      {failed && (
+        <div className="failure">
+          <p className={row.failureAcceptedBy ? '' : 'error'}>What the check found: {withPlainTimes(row.lastError!)}.</p>
+          {row.failureAcceptedBy ? (
+            <p>
+              <b>Accepted by {row.failureAcceptedBy}, not confirmed.</b> The payment never passed the check. A person let it stand, so it no longer holds up the migration.
+            </p>
+          ) : (
+            <>
+              <p>The migration can’t finish while this is open. Correct the payment and resume, which checks it again, or undo the move, or accept it as it is.</p>
+              {canWrite && migration.status === 'PAUSED' && <button onClick={() => setAccepting(true)}>Accept as it is</button>}
+            </>
+          )}
+        </div>
+      )}
+      {accepting && (
+        <ActionDialog
+          title="Accept a failed check?"
+          confirm="Accept as it is"
+          danger
+          onClose={() => setAccepting(false)}
+          onConfirm={async (reason) => {
+            await accept.mutateAsync(reason)
+            onDecided('Accepted. It still counts as not confirmed.')
+          }}
+        >
+          <p>This changes nothing about the payment and does not make it correct. It is recorded as accepted by you, never as checked.</p>
+        </ActionDialog>
+      )}
 
       {row.state === 'NEEDS_REVIEW' &&
         (canWrite ? (

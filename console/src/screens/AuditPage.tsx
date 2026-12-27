@@ -2,15 +2,15 @@ import { useState, type FormEvent } from 'react'
 import type { AuditEntry } from '../api/client'
 import { useAudit, useMigrations } from '../api/queries'
 import { go, href } from '../route'
-import { formatUtc } from '../time'
+import { formatUtc, withPlainTimes } from '../time'
 import { Loading, PageHeading, Problem, shortId } from '../ui/common'
 import { actionTitle } from '../words'
 
-const FIELD: Record<string, string> = { dueAt: 'Due', tzdbVersion: 'Clock rules', percent: 'Rollout %', status: 'Status', occurrenceNo: 'Occurrence', rowVersion: 'Row version' }
+const FIELD: Record<string, string> = { dueAt: 'Due', tzdbVersion: 'Clock rules', percent: 'Rollout %', lastError: 'Check found', status: 'Status', occurrenceNo: 'Occurrence', rowVersion: 'Row version' }
 
 const say = (v: unknown) => {
   if (v === null || v === undefined) return 'none'
-  if (typeof v === 'string' && /^\d{4}-\d\d-\d\dT.*Z$/.test(v)) return formatUtc(v)
+  if (typeof v === 'string') return withPlainTimes(v)
   return typeof v === 'object' ? JSON.stringify(v) : String(v)
 }
 
@@ -24,7 +24,8 @@ function Change({ entry }: { entry: AuditEntry }) {
         <div key={f}>
           <dt>{FIELD[f] ?? f}</dt>
           <dd>
-            {entry.oldValue && <del>{say(before![f])}</del>} {entry.newValue && <ins>{say(after![f])}</ins>}
+            {/* Struck through only if something took its place. */}
+            {entry.oldValue && (entry.newValue ? <del>{say(before![f])}</del> : say(before![f]))} {entry.newValue && <ins>{say(after![f])}</ins>}
           </dd>
         </div>
       ))}

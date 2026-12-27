@@ -168,6 +168,76 @@ it('shows an auditor everything and offers no way to change it', async () => {
   expect(writes()).toHaveLength(0)
 })
 
+/** Runs the migration at 100% until the server stops moving by itself. */
+async function runToEnd(id: string) {
+  await unwrap(operator().POST('/api/v1/migrations/{id}/start', { params: { path: { id } }, body: { percent: 100 } }))
+  let m = await active()
+  for (let i = 0; i < 20 && m.status === 'RUNNING' && m.counts.PLANNED; i++) m = await active()
+  return m
+}
+
+const rowsIn = async (id: string, state: 'MOVED' | 'NEEDS_REVIEW') =>
+  (await unwrap(operator().GET('/api/v1/migrations/{id}/rows', { params: { path: { id }, query: { state } } }))).items
+
+it('accepts a failed check with a reason, and never calls the row checked', async () => {
+  const { id } = await active()
+  expect((await runToEnd(id)).status).toBe('PAUSED')
+  const [failed] = await rowsIn(id, 'MOVED')
+  window.location.hash = `#/migrations/${id}?show=MOVED&row=${failed!.paymentId}`
+  render(<App demo={demo} />)
+  const detail = await screen.findByRole('region', { name: /^Payment/ })
+  expect(detail).toHaveTextContent('Check failed')
+  expect(detail).toHaveTextContent(/It is stored as \w+ \d+ \w+ 2027 \d\d:\d\d UTC instead of/)
+  expect(within(detail).getByRole('button', { name: 'Undo this move' })).toBeVisible()
+
+  await userEvent.click(within(detail).getByRole('button', { name: 'Accept as it is' }))
+  const dialog = screen.getByRole('dialog')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Accept as it is' }))
+  expect(within(dialog).getByRole('alert')).toHaveTextContent('Write a reason')
+  expect(writes()).toHaveLength(0)
+  await userEvent.type(within(dialog).getByRole('textbox'), 'Customer asked for the later time')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Accept as it is' }))
+
+  expect(await screen.findByText('Accepted by demo.operator, not confirmed.')).toBeVisible()
+  expect(await writes()[0]!.json()).toEqual({ decision: 'ACCEPT_FAILURE', reason: 'Customer asked for the later time' })
+  expect(screen.getByRole('row', { name: new RegExp(failed!.paymentId.slice(0, 8)) })).toHaveTextContent('Check failed, accepted')
+  expect(detail).not.toHaveTextContent('Moved and checked')
+  expect(screen.queryByRole('button', { name: 'Accept as it is' })).toBeNull()
+  expect(within(detail).getByRole('heading', { level: 2 })).toHaveFocus()
+
+  window.location.hash = `#/audit?paymentId=${failed!.paymentId}`
+  expect(await screen.findByRole('row', { name: /Accepted a failed check.*Customer asked for the later time/ })).toBeVisible()
+})
+
+it('lets an auditor read a failed check but not accept it', async () => {
+  const { id } = await active()
+  await runToEnd(id)
+  const [failed] = await rowsIn(id, 'MOVED')
+  window.location.hash = `#/migrations/${id}?show=MOVED&row=${failed!.paymentId}`
+  render(<App demo={demo} />)
+  expect(await screen.findByRole('button', { name: 'Accept as it is' })).toBeVisible()
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Role' }), 'auditor')
+  expect(await screen.findByText(/What the check found/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Accept as it is' })).toBeNull()
+})
+
+it('stays open at 100% until the last review is decided', async () => {
+  const { id } = await active()
+  await runToEnd(id)
+  expect((await runToEnd(id)).status, 'still wrong, so it pauses again').toBe('PAUSED')
+  const decide = (paymentId: string, decision: 'REJECT' | 'ACCEPT_FAILURE') =>
+    unwrap(operator().POST('/api/v1/migrations/{id}/rows/{paymentId}/decision', { params: { path: { id, paymentId } }, body: { decision, reason: 'x' } }))
+  for (const r of await rowsIn(id, 'MOVED')) await decide(r.paymentId, 'ACCEPT_FAILURE')
+  expect((await runToEnd(id)).status).toBe('RUNNING')
+
+  const open = await rowsIn(id, 'NEEDS_REVIEW')
+  window.location.hash = `#/migrations/${id}`
+  render(<App demo={demo} />)
+  expect(await screen.findByText(new RegExp(`It stays open until ${open.length} decisions are made`))).toBeVisible()
+  for (const r of open) await decide(r.paymentId, 'REJECT')
+  expect(await screen.findByText(/1 of them failed the check and was accepted by a person/, {}, { timeout: 4000 })).toBeVisible()
+}, 10_000)
+
 it('shows the server’s own words when a step is refused', async () => {
   const m = await active()
   window.location.hash = `#/migrations/${m.id}`

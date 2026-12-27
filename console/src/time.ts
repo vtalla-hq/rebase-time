@@ -47,6 +47,9 @@ export const formatUtc = (iso: string) => {
   return `${formatDate(ms)} ${formatTime(ms)} UTC`
 }
 
+/** Rewrites UTC instants inside a server's sentence the way the rest of the page shows them. */
+export const withPlainTimes = (text: string) => text.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, formatUtc)
+
 export const formatLocal = (ms: number, clock: Clock) =>
   `${formatDate(ms + clock.offsetMin * MINUTE)} ${formatTime(ms + clock.offsetMin * MINUTE)}`
 

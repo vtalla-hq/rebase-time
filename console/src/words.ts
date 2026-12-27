@@ -1,10 +1,10 @@
 /* What the API's codes mean, in the words an operator would use. Unknown codes are shown as they are. */
-import type { Migration, MigrationStatus, Payment, RowState } from './api/client'
+import type { Migration, MigrationRow, MigrationStatus, Payment, RowState } from './api/client'
 
 export const STATE: Record<RowState, string> = {
   PLANNED: 'Ready to move',
   CLAIMED: 'Being moved',
-  MOVED: 'Moved, not yet checked',
+  MOVED: 'Moved, not confirmed',
   VERIFIED: 'Moved and checked',
   NEEDS_REVIEW: 'Needs a person',
   REJECTED: 'Left alone',
@@ -13,7 +13,13 @@ export const STATE: Record<RowState, string> = {
   UNAFFECTED: 'Not affected',
 }
 
-export const STATUS: Record<MigrationStatus, string> = {
+/** A failed check is not a state of its own, so a row's label has to look further than `state`. */
+export function rowLabel(row: Pick<MigrationRow, 'state' | 'lastError' | 'failureAcceptedBy'>): string {
+  if (row.state !== 'MOVED' || !row.lastError) return STATE[row.state]
+  return row.failureAcceptedBy ? 'Check failed, accepted' : 'Check failed'
+}
+
+const STATUS: Record<MigrationStatus, string> = {
   SCANNING: 'Scanning',
   READY: 'Dry run ready',
   RUNNING: 'Moving',
@@ -64,6 +70,7 @@ const ACTION: Record<string, string> = {
   ROW_MOVED: 'Moved a payment',
   ROW_REVERTED: 'Undid a move',
   ROW_APPROVED: 'Approved a time',
+  ROW_FAILURE_ACCEPTED: 'Accepted a failed check',
   ROW_REJECTED: 'Left a payment alone',
   VERIFY_FAILED: 'A check failed',
   LATE_POLICY_CHANGED: 'Changed the late policy',
@@ -90,6 +97,12 @@ export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocale
 
 export const states = (m: Migration, ...of: RowState[]) => of.reduce((sum, s) => sum + (m.counts[s] ?? 0), 0)
 
+/** At 100% the server keeps a migration RUNNING until the last review is answered. */
+export const awaitsAnswers = (m: Migration) =>
+  m.status === 'RUNNING' && m.rolloutPercent === 100 && !states(m, 'PLANNED', 'CLAIMED') && states(m, 'NEEDS_REVIEW') > 0
+
+export const statusLabel = (m: Migration) => (awaitsAnswers(m) ? 'Waiting for decisions' : STATUS[m.status])
+
 /** One sentence on where a migration stands and what has really changed. */
 export function standing(m: Migration): string {
   const moved = states(m, 'MOVED', 'VERIFIED')
@@ -100,11 +113,15 @@ export function standing(m: Migration): string {
     case 'READY':
       return `Dry run: ${count(planned, 'payment')} would move. Nothing has been changed yet.`
     case 'RUNNING':
+      if (awaitsAnswers(m)) return `${count(moved, 'payment')} moved. It stays open until ${count(states(m, 'NEEDS_REVIEW'), 'decision')} ${states(m, 'NEEDS_REVIEW') === 1 ? 'is' : 'are'} made in Review.`
       return `Moving up to ${m.rolloutPercent}% of rows. ${count(moved, 'payment')} moved so far.`
     case 'PAUSED':
       return `Stopped at ${m.rolloutPercent}%. ${count(moved, 'payment')} moved, ${planned.toLocaleString('en-CA')} still to go.`
-    case 'COMPLETED':
-      return `${count(moved, 'payment')} moved.`
+    case 'COMPLETED': {
+      // Nothing else can be left as MOVED once a migration completes.
+      const accepted = states(m, 'MOVED')
+      return `${count(moved, 'payment')} moved.${accepted ? ` ${accepted.toLocaleString('en-CA')} of them failed the check and ${accepted === 1 ? 'was' : 'were'} accepted by a person.` : ''}`
+    }
     case 'CANCELLED':
       return 'Dropped before anything was moved.'
     case 'REVERTING':

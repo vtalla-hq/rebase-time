@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import type { RowState } from '../api/client'
-import { STATE } from '../words'
+import type { MigrationRow } from '../api/client'
+import { rowLabel } from '../words'
 
 /** Moves focus to the new page's heading, so a screen reader announces it. */
 export function PageHeading({ children }: { children: string }) {
@@ -17,10 +17,10 @@ export function PageHeading({ children }: { children: string }) {
   )
 }
 
-export const StateLabel = ({ state }: { state: RowState }) => (
+export const StateLabel = ({ row }: { row: MigrationRow }) => (
   <span className="state">
-    <i className={`swatch ${state}`} />
-    {STATE[state]}
+    <i className={`swatch ${row.state} ${row.lastError ? 'failed' : ''}`} />
+    {rowLabel(row)}
   </span>
 )
 

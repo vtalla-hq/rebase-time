@@ -34,6 +34,34 @@ test('dry run, trial, pause, finish, undo', async ({ page }) => {
   await expect(page.getByRole('row', { name: /Undid the migration.*Only a rehearsal/s })).toBeVisible()
 })
 
+test('a failed check stops the move, and accepting it lets the rest wait for reviews', async ({ page }) => {
+  test.setTimeout(90_000)
+  const resume = async (percent: string) => {
+    await page.getByRole('button', { name: 'Resume' }).click()
+    await page.getByRole('dialog').getByRole('spinbutton').fill(percent)
+    await page.getByRole('dialog').getByRole('button', { name: 'Resume' }).click()
+  }
+  await page.getByRole('link', { name: /Prairies/ }).click()
+  await page.getByRole('button', { name: 'Run 1% trial' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Run 1% trial' }).click()
+  await resume('100')
+  await expect(page.getByText(/did not pass verification/)).toBeVisible({ timeout: 60_000 })
+
+  await page.getByRole('link', { name: /Moved, not confirmed/ }).click()
+  await payments(page).getByRole('button').click()
+  await expect(page.getByText(/What the check found/)).toBeVisible()
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+  await page.getByRole('button', { name: 'Accept as it is' }).click()
+  await page.getByRole('dialog').getByRole('textbox').fill('Customer asked for this time')
+  await page.getByRole('dialog').getByRole('button', { name: 'Accept as it is' }).click()
+  await expect(page.getByText('Accepted by demo.operator, not confirmed.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Payment/ })).toBeFocused()
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+
+  await resume('100')
+  await expect(page.getByText(/It stays open until \d+ decisions are made in Review/)).toBeVisible({ timeout: 10_000 })
+})
+
 test('a new dry run scans and becomes ready', async ({ page }) => {
   await page.getByRole('link', { name: /Prairies/ }).click()
   await page.getByRole('button', { name: 'Drop' }).click()

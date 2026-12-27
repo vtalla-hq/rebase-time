@@ -19,10 +19,13 @@ export function ActionDialog({ title, children, confirm, danger, askReason = tru
 
   useEffect(() => {
     const opener = document.activeElement
+    const home = opener?.closest('.detail') ? 'detail-title' : 'main'
     const el = dialog.current
     if (el && !el.open) el.showModal()
     return () => {
-      if (opener instanceof HTMLElement) opener.focus()
+      // The step just taken may have removed the button that opened this.
+      const back = opener?.isConnected ? opener : document.getElementById(home)
+      if (back instanceof HTMLElement) back.focus()
     }
   }, [])
 
