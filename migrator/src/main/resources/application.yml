@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: rebase-migrator
+  autoconfigure:
+    # The migrator only writes to the outbox; the scheduler publishes.
+    exclude: org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration
+  datasource:
+    url: ${REBASE_DB_URL:jdbc:postgresql://localhost:5432/rebase}
+    username: ${REBASE_DB_USER:rebase}
+    password: ${REBASE_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 6
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: 8081
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    metrics:
+      export:
+        enabled: false # Prometheus scrapes instead
+
+rebase:
+  app-version: ${REBASE_APP_VERSION:migrator-0.1.0}
+  clock-offset: ${REBASE_CLOCK_OFFSET:PT0S}
+  claim: ${REBASE_CLAIM:coarse}
+  jwt-secret: ${REBASE_JWT_SECRET:}
+  migrator:
+    enabled: true
+    poll: 500ms
+    lease: 30s # how long a dead migrator's rows wait before another takes them over
+    busy-pause: 50ms
+    scan-page: 500
