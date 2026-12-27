@@ -76,12 +76,13 @@ function Shell({ demo, onRole, onSignOut }: { demo: boolean; onRole: (role: Role
       <button className="skip" onClick={() => document.getElementById('main')?.focus()}>
         Skip to content
       </button>
+      <header>
       {demo && (
         <p className="demo">
           <b>Demo data.</b> Every payment and person is made up, and no server is connected.
         </p>
       )}
-      <header className="top">
+      <div className="top">
         <a href={href('/migrations')} className="brand">
           Rebase
         </a>
@@ -105,6 +106,7 @@ function Shell({ demo, onRole, onSignOut }: { demo: boolean; onRole: (role: Role
             </>
           )}
         </div>
+      </div>
       </header>
       <main id="main" tabIndex={-1}>
         <Page />

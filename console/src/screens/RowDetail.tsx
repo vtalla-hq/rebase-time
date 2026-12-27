@@ -39,7 +39,7 @@ function TimeRow({ title, ms, clock }: { title: string; ms: number; clock: Clock
           <>
             {formatLocal(ms, clock)}
             <small>
-              {clock.zoneId}, {formatOffset(clock.offsetMin)}
+              {clock.zoneId}, <span className="nowrap">{formatOffset(clock.offsetMin)}</span>
             </small>
           </>
         ) : (

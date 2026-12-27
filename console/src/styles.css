@@ -36,6 +36,7 @@ h1:focus, h2:focus, main:focus { outline: none; }
 a { color: var(--new); text-underline-offset: 0.15em; }
 small { display: block; font-size: 0.8125rem; color: var(--quiet); }
 .mono { font-family: var(--mono); font-size: 0.94em; }
+.nowrap { white-space: nowrap; }
 .quiet { color: var(--quiet); }
 .error { color: var(--bad); }
 .error:empty { display: none; }
