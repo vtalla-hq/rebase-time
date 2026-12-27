@@ -85,8 +85,8 @@ final class Results {
     s.append("\n## Speed and cost to normal traffic (").append(o.text("label")).append(")\n\n");
     provenance(s, o);
     s.append(
-        "%nOne run, no kills. Migration %s.%n%n"
-            .formatted(get(m, "bench.completed") == 1 ? "completed" : "DID NOT COMPLETE"));
+        "%nOne run, no kills. The moves %s; reviews were left open.%n%n"
+            .formatted(get(m, "bench.completed") == 1 ? "finished" : "DID NOT FINISH"));
     s.append("| | |\n|---|---|\n");
     line(s, "Rows scanned per second", rate(m, "bench.rows_scanned", "bench.scan_ms"));
     line(s, "Rows moved per second", rate(m, "bench.rows_moved", "bench.move_ms"));

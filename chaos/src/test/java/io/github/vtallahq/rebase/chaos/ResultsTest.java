@@ -32,7 +32,7 @@ class ResultsTest {
                     "bench.move_ms", 2000L)))
         .contains("| Booking request p95, ms | 10 | 25 | 15 |")
         .contains("| Rows moved per second | 250 |")
-        .contains("DID NOT COMPLETE")
+        .contains("DID NOT FINISH")
         .doesNotContain("%");
   }
 }
