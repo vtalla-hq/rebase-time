@@ -59,7 +59,8 @@ final class Options {
           "broken",
           "batch",
           "load",
-          "window-ms", "kafka-session-ms",
+          "window-ms",
+          "kafka-session-ms",
           "kills-per-chunk",
           "from",
           "target"

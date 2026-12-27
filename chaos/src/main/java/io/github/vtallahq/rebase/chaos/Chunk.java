@@ -42,7 +42,8 @@ final class Chunk {
   /** Kills until the chunk's share is used up or no work is left. */
   Map<String, Long> withKills(int kills) throws Exception {
     long began = System.nanoTime();
-    try (Stack stack = new Stack(Path.of(o.text("jars")), o.text("claim"), o.number("kafka-session-ms"))) {
+    try (Stack stack =
+        new Stack(Path.of(o.text("jars")), o.text("claim"), o.number("kafka-session-ms"))) {
       prepare(stack);
       Observed seen;
       Map<UUID, Instant> booked;
@@ -64,7 +65,8 @@ final class Chunk {
 
   /** No kills: how fast rows move, and what that costs normal traffic. */
   Map<String, Long> bench() throws Exception {
-    try (Stack stack = new Stack(Path.of(o.text("jars")), o.text("claim"), o.number("kafka-session-ms"))) {
+    try (Stack stack =
+        new Stack(Path.of(o.text("jars")), o.text("claim"), o.number("kafka-session-ms"))) {
       Api api = prepare(stack);
       Duration offset = offsetTo(AS_OF);
       stack.startScheduler(offset);
@@ -244,10 +246,8 @@ final class Chunk {
   private void killAndRestart(Stack stack, Db db, String victim, Duration offset) throws Exception {
     // One time in ten the next kill lands while something is still starting up.
     if (random.nextInt(10) > 0) {
-      stack.awaitHealthy(Stack.SCHEDULER);
-      if (o.migrator()) {
-        stack.awaitHealthy(Stack.MIGRATOR);
-      }
+      // The victim alone: waiting for both would let the migration finish between kills.
+      stack.awaitHealthy(victim.equals(Stack.BROKEN) ? Stack.SCHEDULER : victim);
     }
     if (victim.equals(Stack.BROKEN)) {
       Thread.sleep(700); // no health check; its JVM needs a moment
