@@ -151,3 +151,29 @@ Repair choices on the same rows:
 Overtaken by a run before the move: 181. Ran before the scan: 353.
 
 Baselines ran as real SQL on the seeded rows and were rolled back, so they have no kill or double-run figures. All data is synthetic, with an invented mix: see seed/README.md.
+
+## Speed and cost to normal traffic (coarse)
+
+- Command: `bash chaos/chaos.sh bench --label coarse --rows 20000 --batch 100 --load 50`
+- Settings: `rows=20000 seed=1000 claim=coarse migrator=on broken=none batch=100 load=50 window-ms=1500 kafka-session-ms=6000 kills-per-chunk=10 from=2025c target=2026f`
+- Date: 2026-12-27 04:43 EST
+- Code: e864132
+- Machine: AMD Ryzen 7 5800X 8-Core Processor, 16 threads, 7.7 GB for Linux, Linux 6.18.58.1-microsoft-standard-WSL2, shared with other work
+- Claim strategy: coarse baseline (one lock for the whole table)
+
+One run, no kills. The moves finished; reviews were left open.
+
+| | |
+|---|---|
+| Rows scanned per second | 3311 |
+| Rows moved per second | 588 |
+| Rows moved | 3651 |
+
+| | Quiet | Migrating | Added |
+|---|---|---|---|
+| Booking request p50, ms | 5 | 5 | 0 |
+| Booking request p95, ms | 6 | 7 | 1 |
+| Delay from due to run p95, ms | 507 | 619 | 112 |
+| Booking requests measured | 1000 | 612 | |
+
+The worker polls every 500 ms, which is most of the delay from due to run.
