@@ -48,6 +48,7 @@ test('a failed check stops the move, and accepting it lets the rest wait for rev
   await expect(page.getByText(/did not pass verification/)).toBeVisible({ timeout: 60_000 })
 
   await page.getByRole('link', { name: /Moved, not confirmed/ }).click()
+  await expect(payments(page).getByRole('button')).toHaveCount(1) // the full list stays up for a moment
   await payments(page).getByRole('button').click()
   await expect(page.getByText(/What the check found/)).toBeVisible()
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
