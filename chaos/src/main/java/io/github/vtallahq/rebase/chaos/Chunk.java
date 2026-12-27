@@ -189,8 +189,14 @@ final class Chunk {
       stack.awaitHealthy(Stack.SCHEDULER);
       try {
         Stack.waitFor("migration", 180, () -> settled(db));
-        declineReviews(db, api);
-        Stack.waitFor("completion", 120, () -> ended(db));
+        Stack.waitFor(
+            "completion",
+            180,
+            () -> {
+              // Again and again: a payment booked after the scan can open a new review.
+              declineReviews(db, api);
+              return ended(db);
+            });
       } catch (IllegalStateException e) {
         throw new IllegalStateException(
             "Migration stuck in " + status(db) + "\n" + stack.logs(Stack.MIGRATOR), e);
