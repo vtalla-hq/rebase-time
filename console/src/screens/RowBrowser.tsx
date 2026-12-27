@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Migration, MigrationRow } from '../api/client'
 import { isWorking, useRows, type RowFilter } from '../api/queries'
 import { customerClock, dayNote, formatDate, formatOffset, formatTime, instant, onClock, shownDay, wallClock } from '../time'
@@ -55,6 +55,15 @@ interface Props {
 /** A list with a detail panel beside it; on a phone the panel takes the list's place. */
 export function RowBrowser({ migration, filter, selected, onSelect, empty }: Props) {
   const rows = useRows(migration.id, filter, isWorking(migration))
+  const { refetch } = rows
+  // The list polls only while work is going on, so the last changes need one more look when it stops.
+  const progress = `${migration.status} ${JSON.stringify(migration.counts)}`
+  const seen = useRef(progress)
+  useEffect(() => {
+    if (seen.current === progress) return
+    seen.current = progress
+    void refetch()
+  }, [progress, refetch])
   const [message, setMessage] = useState('')
   const items = rows.data?.pages.flatMap((p) => p.items) ?? []
   const row = items.find((r) => r.paymentId === selected)

@@ -44,6 +44,24 @@ it('labels the demo and lists every migration with its state', async () => {
   expect(screen.getByRole('button', { name: 'New dry run' })).toBeDisabled()
 })
 
+it('reads the list once more when the work stops, so it never shows old states', async () => {
+  const user = userEvent.setup()
+  const m = await active()
+  let stoppedAt = Infinity
+  const fetch: Fetch = async (r) => {
+    const answer = await demo.fetch(r)
+    if (r.method === 'GET' && r.url.endsWith(`/migrations/${m.id}`) && (await answer.clone().json()).status === 'PAUSED')
+      stoppedAt = Math.min(stoppedAt, requests.length)
+    return answer
+  }
+  window.location.hash = `#/migrations/${m.id}`
+  render(<App demo={{ ...demo, fetch }} />)
+  await user.click(await screen.findByRole('button', { name: 'Run 1% trial' }))
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Run 1% trial' }))
+  await screen.findByRole('button', { name: 'Resume' }, { timeout: 4000 })
+  await waitFor(() => expect(requests.slice(stoppedAt).some((r) => r.url.includes('/rows'))).toBe(true))
+})
+
 it('runs the trial, resumes and undoes, asking before each step', async () => {
   const user = userEvent.setup()
   const m = await active()
