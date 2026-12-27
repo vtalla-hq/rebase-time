@@ -66,5 +66,21 @@ services:
     restart: unless-stopped
     mem_limit: 448m
 
+  migrator:
+    build:
+      context: .
+      args: {MODULE: migrator}
+    environment: *app-environment
+    ports: ["127.0.0.1:8081:8081"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: wget -qO- http://localhost:8081/actuator/health/readiness
+      interval: 5s
+      start_period: 60s
+      retries: 10
+    restart: unless-stopped
+    mem_limit: 448m
+
 volumes:
   pgdata:
