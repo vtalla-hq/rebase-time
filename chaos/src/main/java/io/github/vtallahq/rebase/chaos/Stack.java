@@ -35,10 +35,12 @@ final class Stack implements AutoCloseable {
   private final String jwtSecret = UUID.randomUUID() + "-" + UUID.randomUUID();
   private final Path jars;
   private final String claim;
+  private final int sessionMs;
 
-  Stack(Path jars, String claim) {
+  Stack(Path jars, String claim, int sessionMs) {
     this.jars = jars;
     this.claim = claim;
+    this.sessionMs = sessionMs;
   }
 
   void startInfrastructure() throws Exception {
@@ -186,6 +188,8 @@ final class Stack implements AutoCloseable {
                 "-e",
                 "REBASE_KAFKA=kafka:9092",
                 "-e",
+                "SPRING_APPLICATION_JSON=" + kafkaSession(),
+                "-e",
                 "REBASE_JWT_SECRET=" + jwtSecret,
                 "-e",
                 "REBASE_CLAIM=" + claim,
@@ -222,7 +226,19 @@ final class Stack implements AutoCloseable {
     docker("start", name);
   }
 
+  /**
+   * Kafka keeps a killed consumer in its group until this runs out (45 s by default), and no ledger
+   * entry is posted meanwhile. Shorter here, so that chunks don't spend their time waiting.
+   */
+  private String kafkaSession() {
+    return ("{\"spring.kafka.consumer.properties\": "
+            + "{\"session.timeout.ms\": \"%d\", \"heartbeat.interval.ms\": \"%d\"}}")
+        .formatted(sessionMs, sessionMs / 3);
+  }
+
   void remove(String name) throws Exception {
+    // Politely: this is the harness tidying up, not a crash it wants to test.
+    docker("stop", "--time", "10", name);
     docker("rm", "-f", name);
   }
 

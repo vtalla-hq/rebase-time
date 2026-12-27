@@ -42,7 +42,7 @@ final class Chunk {
   /** Kills until the chunk's share is used up or no work is left. */
   Map<String, Long> withKills(int kills) throws Exception {
     long began = System.nanoTime();
-    try (Stack stack = new Stack(Path.of(o.text("jars")), o.text("claim"))) {
+    try (Stack stack = new Stack(Path.of(o.text("jars")), o.text("claim"), o.number("kafka-session-ms"))) {
       prepare(stack);
       Observed seen;
       Map<UUID, Instant> booked;
@@ -64,7 +64,7 @@ final class Chunk {
 
   /** No kills: how fast rows move, and what that costs normal traffic. */
   Map<String, Long> bench() throws Exception {
-    try (Stack stack = new Stack(Path.of(o.text("jars")), o.text("claim"))) {
+    try (Stack stack = new Stack(Path.of(o.text("jars")), o.text("claim"), o.number("kafka-session-ms"))) {
       Api api = prepare(stack);
       Duration offset = offsetTo(AS_OF);
       stack.startScheduler(offset);
@@ -253,7 +253,10 @@ final class Chunk {
       Thread.sleep(700); // no health check; its JVM needs a moment
     }
     Thread.sleep(random.nextInt(o.number("window-ms")));
-    boolean busy = victim.equals(Stack.MIGRATOR) ? !ended(db) : unfinishedWork(db, offset) > 0;
+    if (o.migrator() && ended(db)) {
+      return; // the migration finished first; a kill now would prove nothing about it
+    }
+    boolean busy = o.migrator() || unfinishedWork(db, offset) > 0;
     stack.kill(victim);
     metrics.merge("kills", 1L, Long::sum);
     metrics.merge("kills_with_work_pending", busy ? 1L : 0L, Long::sum);
@@ -286,7 +289,7 @@ final class Chunk {
       Stack.waitFor("drain", 180, () -> unfinishedWork(db, offset) == 0);
       Stack.waitFor(
           "ledger",
-          30,
+          120,
           () ->
               db.number(
                       """

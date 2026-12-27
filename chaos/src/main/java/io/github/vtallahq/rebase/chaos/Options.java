@@ -20,6 +20,7 @@ final class Options {
     values.put("batch", "2");
     values.put("load", "20");
     values.put("window-ms", "1500");
+    values.put("kafka-session-ms", "6000");
     values.put("from", "2025c");
     values.put("target", "2026f");
     values.put("jars", ".");
@@ -58,7 +59,7 @@ final class Options {
           "broken",
           "batch",
           "load",
-          "window-ms",
+          "window-ms", "kafka-session-ms",
           "kills-per-chunk",
           "from",
           "target"
