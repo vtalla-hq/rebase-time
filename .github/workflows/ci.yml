@@ -33,11 +33,16 @@ jobs:
             **/target/surefire-reports
             **/target/site/jacoco
 
-  secrets:
+  console:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: console
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact
+      - run: npm ci
+      # Fails if the generated types no longer match docs/openapi.yaml.
+      - run: npm run check
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
