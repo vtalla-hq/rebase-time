@@ -38,14 +38,14 @@ final class Results {
     s.append("\n## ").append(what).append(" (").append(o.text("label")).append(")\n\n");
     provenance(s, o);
     s.append(
-        "%nVerdict: **%s**. %d kills in %d chunks (%s), %d of them while a migration was active or"
-            + " payments were due.%n%n"
-                .formatted(
-                    safe(m) ? "no double, missed or unfinished payments" : "FAILED",
-                    get(m, "kills"),
-                    get(m, "chunks"),
-                    victims(m),
-                    get(m, "kills_with_work_pending")));
+        ("%nVerdict: **%s**. %d kills in %d chunks (%s), %d of them while a migration was active or"
+                + " payments were due.%n%n")
+            .formatted(
+                safe(m) ? "no double, missed or unfinished payments" : "FAILED",
+                get(m, "kills"),
+                get(m, "chunks"),
+                victims(m),
+                get(m, "kills_with_work_pending")));
     s.append("| Payments | |\n|---|---|\n");
     line(s, "Seeded", get(m, "none.rows"));
     line(s, "Booked during the run", get(m, "booked"));

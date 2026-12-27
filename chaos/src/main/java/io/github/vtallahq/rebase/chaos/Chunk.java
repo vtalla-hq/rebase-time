@@ -239,6 +239,9 @@ final class Chunk {
       load.close();
     }
     noteLoad(load);
+    // Otherwise the last bookings, due in a few seconds, would be counted as missed.
+    Instant lastDue = load.booked.values().stream().max(Instant::compareTo).orElse(Instant.MIN);
+    Stack.waitFor("last booking", 60, () -> Instant.now().plus(offset).isAfter(lastDue));
     drain(db, offset);
     return load.booked;
   }
