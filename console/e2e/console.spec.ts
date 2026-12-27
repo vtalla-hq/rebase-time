@@ -65,6 +65,12 @@ test('review with the keyboard only', async ({ page }) => {
   await page.keyboard.press('Tab') // Close
   await page.keyboard.press('Tab') // first radio
   await expect(page.getByRole('radio').first()).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('radio').nth(1)).toBeFocused()
+  await expect(page.getByRole('radio').nth(1)).toBeChecked()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab') // back to the picked one
+  await expect(page.getByRole('radio').nth(1)).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByLabel(/Reason/)).toBeFocused()
   await page.keyboard.type('Customer did not answer')
@@ -75,6 +81,25 @@ test('review with the keyboard only', async ({ page }) => {
   await expect(page.getByText('Left alone. Next payment opened.')).toBeVisible()
   await expect(heading).not.toHaveText(before!)
   await expect(heading).toBeFocused()
+})
+
+test('Tab leaves the time options before one is picked', async ({ page }) => {
+  await page.goto('/#/review')
+  const first = payments(page).getByRole('button').first()
+  const heading = page.getByRole('heading', { name: /^Payment/ })
+  // Opening it twice is what set the fault off.
+  await first.focus()
+  await page.keyboard.press('Enter')
+  await expect(heading).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(first).toBeFocused()
+  await page.keyboard.press('Enter')
+  await heading.textContent()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('radio').first()).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByLabel(/Reason/)).toBeFocused({ timeout: 1000 })
 })
 
 test('dialogs trap focus and give it back', async ({ page }) => {

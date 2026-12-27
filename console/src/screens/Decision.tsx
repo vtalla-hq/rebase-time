@@ -56,6 +56,11 @@ export function Decision({ row, migration, onDecided }: Props) {
     }
   }
 
+  // One tab stop for the group, arrows inside it. Browsers do this too, but Chromium sometimes
+  // stepped to the second unpicked option instead of leaving the group.
+  const usable = row.candidates.findIndex((c) => c.correctedUtc)
+  const tabStop = choice ?? (usable === -1 ? 'other' : usable)
+
   const offsets = [...new Set(row.candidates.map(candidateClock).flatMap((c) => (c ? [formatOffset(c.offsetMin).slice(3)] : [])))]
 
   return (
@@ -75,7 +80,7 @@ export function Decision({ row, migration, onDecided }: Props) {
           const same = c.correctedUtc && instant(c.correctedUtc) === instant(row.oldDueAt)
           return (
             <label key={`${c.zoneId} ${c.local}`} className="choice">
-<input type="radio" name="time" disabled={!c.correctedUtc} checked={choice === i} onChange={() => setChoice(i)} />
+<input type="radio" name="time" disabled={!c.correctedUtc} checked={choice === i} tabIndex={tabStop === i ? 0 : -1} onChange={() => setChoice(i)} />
               <span>
                 <b>
                   {optionLetter(i)}. {formatTime(wallClock(c.local))}
@@ -98,7 +103,7 @@ export function Decision({ row, migration, onDecided }: Props) {
           )
         })}
         <label className="choice">
-          <input type="radio" name="time" checked={choice === 'other'} onChange={() => setChoice('other')} />
+          <input type="radio" name="time" checked={choice === 'other'} tabIndex={tabStop === 'other' ? 0 : -1} onChange={() => setChoice('other')} />
           <b>Another time</b>
         </label>
         {choice === 'other' && (
