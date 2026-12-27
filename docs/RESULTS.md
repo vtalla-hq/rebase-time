@@ -112,3 +112,42 @@ Repair choices on the same rows (no migrator in this run):
 | Wrong time if nobody acts further | 1056 | 230 | 713 |
 
 Baselines ran as real SQL on the seeded rows and were rolled back, so they have no kill or double-run figures. All data is synthetic, with an invented mix: see seed/README.md.
+
+## Kills during a live migration (coarse-1000)
+
+- Command: `bash chaos/chaos.sh run --label coarse-1000 --kills 1000 --kills-per-chunk 20 --rows 8000 --batch 1 --chunks 1`
+- Settings: `rows=8000 seed=1000 claim=coarse migrator=on broken=none batch=1 load=20 window-ms=1500 kafka-session-ms=6000 kills-per-chunk=20 from=2025c target=2026f`
+- Date: 2026-12-27 04:39 EST
+- Code: 06bd76b
+- Machine: AMD Ryzen 7 5800X 8-Core Processor, 16 threads, 7.7 GB for Linux, Linux 6.18.58.1-microsoft-standard-WSL2, shared with other work
+- Claim strategy: coarse baseline (one lock for the whole table)
+
+Verdict: **no double, missed or unfinished payments**. 1000 kills in 65 chunk(s) (migrator 578, scheduler 422), 1000 of them while a migration was active or payments were due.
+
+| Payments | |
+|---|---|
+| Seeded | 520000 |
+| Booked during the run | 90044 |
+| Double runs | 0 |
+| Missed runs | 0 |
+| Bookings confirmed, then lost | 0 |
+| Ran at the right time | 574452 |
+| Ran at the wrong time | 30667 |
+| Held or skipped by late policy | 4925 |
+
+Repair choices on the same rows:
+
+| | Rebase | One-line shift | Shift with cutoff | Recompute saved local times | No fix |
+|---|---|---|---|---|---|
+| Stale rows | 126483 | 126483 | 126483 | 126483 | 126483 |
+| Correct repairs | 95879 | 122808 | 85930 | 31318 | 0 |
+| Wrong repairs | 65 | 172062 | 990 | 717 | 0 |
+| of those, rows that were right before | 65 | 172062 | 990 | 717 | 0 |
+| Sent to review | 57232 | 0 | 0 | 0 | 0 |
+| of those, stale | 30272 | 0 | 0 | 0 | 0 |
+| Stale, left alone | 332 | 3675 | 40553 | 95165 | 126483 |
+| Wrong time if nobody acts further | 30669 | 175737 | 41543 | 95882 | 126483 |
+
+Overtaken by a run before the move: 181. Ran before the scan: 353.
+
+Baselines ran as real SQL on the seeded rows and were rolled back, so they have no kill or double-run figures. All data is synthetic, with an invented mix: see seed/README.md.
