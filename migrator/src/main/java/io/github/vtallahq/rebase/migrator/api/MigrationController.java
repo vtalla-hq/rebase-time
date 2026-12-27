@@ -43,7 +43,8 @@ class MigrationController {
 
   enum Answer {
     APPROVE,
-    REJECT
+    REJECT,
+    ACCEPT_FAILURE
   }
 
   record Decision(
@@ -129,6 +130,9 @@ class MigrationController {
       @PathVariable UUID paymentId,
       @Valid @RequestBody Decision body,
       Authentication caller) {
+    if (body.decision() == Answer.ACCEPT_FAILURE) {
+      return queries.view(service.acceptFailure(id, paymentId, body.reason(), caller.getName()));
+    }
     boolean approve = body.decision() == Answer.APPROVE;
     if (approve && body.dueAt() == null) {
       throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "APPROVE needs dueAt");

@@ -2,6 +2,7 @@ package io.github.vtallahq.rebase.migrator.migration;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,11 +12,20 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Carries the active migration forward from whatever the database says. Keeps no state of its own,
- * so starting after a crash is the same as starting.
+ * Carries the active migration forward from whatever the database says. Keeps nothing that matters
+ * in memory, so starting after a crash is the same as starting.
  */
 @Component
 public class MigrationEngine {
+  /** How often to look for late bookings while the migration only waits for answers. */
+  private static final Duration LATE_LOOK = Duration.ofMinutes(1);
+
+  private enum Step {
+    GO_ON,
+    WAIT,
+    DONE
+  }
+
   private final MigrationStore store;
   private final MigrationScanner scanner;
   private final RowMover mover;
@@ -26,6 +36,7 @@ public class MigrationEngine {
   private final TransactionTemplate tx;
   private final CrashPoint.Hook crash;
   private final Duration busyPause;
+  private volatile Instant nextLateLook = Instant.MIN;
 
   MigrationEngine(
       MigrationStore store,
@@ -65,6 +76,14 @@ public class MigrationEngine {
   }
 
   private void moveRows(UUID id) {
+    moveWhatIsPlanned(id);
+    while (finish(id)) {
+      scanner.prepare(store.find(id).orElseThrow());
+      moveWhatIsPlanned(id);
+    }
+  }
+
+  private void moveWhatIsPlanned(UUID id) {
     boolean more = true;
     while (more) {
       List<UUID> leased = mover.lease(id);
@@ -74,30 +93,54 @@ public class MigrationEngine {
       boolean verified = verifier.verify(id);
       more = !leased.isEmpty() || verified;
     }
-    finish(id);
   }
 
-  /** Below 100 % the migration waits for an operator to widen it. */
-  private void finish(UUID id) {
-    boolean finished =
+  /**
+   * Ends the run if everything is settled. Below 100% that means waiting for an operator to widen
+   * it. At 100% it first looks for payments the scan did not see, and stays open while any row
+   * waits for an answer. Returns true if it found late payments, so there is more to do now.
+   */
+  private boolean finish(UUID id) {
+    Step step =
         tx.execute(
             s -> {
               Migration m = store.lock(id).orElseThrow();
               if (m.status() != Migration.Status.RUNNING || workLeft(m)) {
-                return false;
+                return Step.WAIT;
               }
               markOvertakenReviews(id);
-              if (m.rolloutPercent() == 100) {
-                store.setStatus(id, Migration.Status.COMPLETED, null, clock.instant());
-              } else {
+              if (m.rolloutPercent() < 100) {
                 mover.pause(m, "Rollout to " + m.rolloutPercent() + "% is done");
+              } else {
+                if (!reviewsLeft(id) || !clock.instant().isBefore(nextLateLook)) {
+                  if (scanner.addLatePayments(m) || workLeft(m)) {
+                    return Step.GO_ON;
+                  }
+                  nextLateLook = clock.instant().plus(LATE_LOOK);
+                }
+                if (reviewsLeft(id)) {
+                  return Step.WAIT;
+                }
+                store.setStatus(id, Migration.Status.COMPLETED, null, clock.instant());
               }
               crash.reached(CrashPoint.FINISH_WRITTEN);
-              return true;
+              return Step.DONE;
             });
-    if (finished) {
+    if (step == Step.DONE) {
       crash.reached(CrashPoint.FINISH_COMMITTED);
     }
+    return step == Step.GO_ON;
+  }
+
+  private boolean reviewsLeft(UUID id) {
+    return jdbc.sql(
+            """
+            SELECT EXISTS (SELECT 1 FROM migration_row
+                WHERE migration_id = :id AND state = 'NEEDS_REVIEW')
+            """)
+        .param("id", id)
+        .query(Boolean.class)
+        .single();
   }
 
   /** Another process may still hold leases, or an operator may just have approved a row. */
@@ -106,7 +149,7 @@ public class MigrationEngine {
             """
             SELECT EXISTS (SELECT 1 FROM migration_row WHERE migration_id = :id
                 AND (state IN ('PLANNED', 'CLAIMED') AND bucket < :percent
-                     OR state = 'MOVED' AND last_error IS NULL))
+                     OR state = 'MOVED' AND failure_accepted_by IS NULL))
             """)
         .param("id", m.id())
         .param("percent", m.rolloutPercent())

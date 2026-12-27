@@ -86,7 +86,8 @@ class Queries {
         r.revertedAt(),
         r.decidedBy(),
         r.decidedAt(),
-        r.lastError());
+        r.lastError(),
+        r.failureAcceptedBy());
   }
 
   AuditPage audit(UUID migrationId, UUID paymentId, Long before, int limit) {

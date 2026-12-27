@@ -222,6 +222,57 @@ class MigratorApiTest {
         .then()
         .statusCode(200)
         .body("status", equalTo("CANCELLED"));
+    aFailedVerificationNeedsAPersonsNameOnIt(stale, unclear);
+  }
+
+  private void aFailedVerificationNeedsAPersonsNameOnIt(UUID failed, UUID unclear) {
+    String id = create().statusCode(202).extract().path("id");
+    awaitStatus(id, "READY");
+    String rows = "/api/v1/migrations/" + id + "/rows/";
+    Map<String, String> accept = Map.of("decision", "ACCEPT_FAILURE", "reason", "asked for 10:00");
+    given(operator).body(accept).post(rows + failed + "/decision").then().statusCode(409);
+
+    // One statement, so the engine cannot act on a state in between.
+    jdbc.sql(
+            """
+        DO $$ BEGIN
+          UPDATE migration SET status = 'RUNNING', rollout_percent = 1, approved_by = 'x'
+              WHERE id = '%1$s';
+          UPDATE migration SET status = 'PAUSED' WHERE id = '%1$s';
+          UPDATE migration_row SET state = 'CLAIMED', claimed_by = 'x', claim_expires_at = now()
+              WHERE migration_id = '%1$s' AND payment_id = '%2$s';
+          UPDATE migration_row SET state = 'MOVED', claimed_by = NULL, claim_expires_at = NULL,
+              moved_at = now(), moved_row_version = expected_row_version, last_error = 'wrong time'
+              WHERE migration_id = '%1$s' AND payment_id = '%2$s';
+        END $$
+        """
+                .formatted(id, failed))
+        .update();
+    given(auditor).body(accept).post(rows + failed + "/decision").then().statusCode(403);
+    given(operator)
+        .body(accept)
+        .post(rows + failed + "/decision")
+        .then()
+        .statusCode(200)
+        .body("state", equalTo("MOVED"))
+        .body("lastError", equalTo("wrong time"))
+        .body("failureAcceptedBy", equalTo("olive-operator"));
+
+    given(operator)
+        .body(Map.of("percent", 100))
+        .post("/api/v1/migrations/" + id + "/start")
+        .then()
+        .statusCode(200);
+    given(operator)
+        .body(Map.of("decision", "REJECT", "reason", "answered while it runs"))
+        .post(rows + unclear + "/decision")
+        .then()
+        .statusCode(200);
+    awaitStatus(id, "COMPLETED");
+    graphql(
+            "{ migration(id: \"%s\") { rows(state: MOVED) { items { failureAcceptedBy } } } }"
+                .formatted(id))
+        .body("data.migration.rows.items.failureAcceptedBy", hasItem("olive-operator"));
   }
 
   @Test

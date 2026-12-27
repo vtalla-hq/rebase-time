@@ -518,7 +518,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve and run, or resume, up to a share of rows (operator). From READY or PAUSED */
+        /**
+         * Approve and run, or resume, up to a share of rows (operator). From READY or PAUSED
+         * @description Below 100 the migration pauses when its share is done. At 100 it completes once every row is settled,
+         *     so it stays RUNNING while rows wait for an answer. Rows that failed verification are checked again,
+         *     and pause it again if they are still wrong.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -741,7 +746,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer a NEEDS_REVIEW row (operator) */
+        /**
+         * Answer a NEEDS_REVIEW row, or accept a failed verification (operator)
+         * @description APPROVE and REJECT answer a NEEDS_REVIEW row while the migration is READY, RUNNING or PAUSED.
+         *     ACCEPT_FAILURE lets a MOVED row with a lastError stand while the migration is PAUSED, so that it
+         *     no longer keeps the migration from completing. Anything else is a 409.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -756,7 +766,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {unknown} */
-                        decision: "APPROVE" | "REJECT";
+                        decision: "APPROVE" | "REJECT" | "ACCEPT_FAILURE";
                         /**
                          * Format: date-time
                          * @description Required for APPROVE. Any future instant; normally one of the candidates
@@ -1121,6 +1131,8 @@ export interface components {
             /** Format: date-time */
             decidedAt?: string | null;
             lastError?: string | null;
+            /** @description The operator who let a failed verification stand */
+            failureAcceptedBy?: string | null;
         };
         LatePolicy: {
             paymentType: string;

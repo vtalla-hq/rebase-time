@@ -191,6 +191,40 @@ public class MigrationService {
     return true;
   }
 
+  /** Lets a failed verification stand, so that the migration can complete without this row. */
+  @Transactional
+  public MigrationRow acceptFailure(UUID id, UUID paymentId, String reason, String actor) {
+    Migration m = store.lockShared(id).orElseThrow(() -> notFound("migration", id));
+    requireStatus(m, Status.PAUSED);
+    MigrationRow row =
+        store.lockRow(id, paymentId).orElseThrow(() -> notFound("row for payment", paymentId));
+    if (row.state() != RowState.MOVED
+        || row.lastError() == null
+        || row.failureAcceptedBy() != null) {
+      throw problem(HttpStatus.CONFLICT, "The row has no failed verification to accept");
+    }
+    jdbc.sql(
+            """
+            UPDATE migration_row SET failure_accepted_by = :actor
+            WHERE migration_id = :migration AND payment_id = :payment
+            """)
+        .param("actor", actor)
+        .param("migration", id)
+        .param("payment", paymentId)
+        .update();
+    audit.append(
+        new AuditLog.Entry(
+            actor,
+            "ROW_FAILURE_ACCEPTED",
+            id,
+            paymentId,
+            Map.of("lastError", row.lastError()),
+            null,
+            reason,
+            actor));
+    return row(id, paymentId);
+  }
+
   public MigrationRow revertRow(UUID id, UUID paymentId, String reason, String actor) {
     row(id, paymentId);
     return switch (reverter.undoOne(id, paymentId, actor, reason)) {

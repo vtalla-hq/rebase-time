@@ -143,7 +143,7 @@ SCANNING -> READY -> RUNNING <-> PAUSED -> REVERTING -> REVERTED
 
 | From | To | When |
 |---|---|---|
-| (insert) | `UNAFFECTED`, `NEEDS_REVIEW`, `PLANNED` | the scan, from the classification |
+| (insert) | `UNAFFECTED`, `NEEDS_REVIEW`, `PLANNED` | the scan, or the look for late payments before completing, from the classification |
 | `NEEDS_REVIEW` | `PLANNED` | an operator approved a time (`decided_by`, `decided_at`, `proposed_due_at`) |
 | `NEEDS_REVIEW` | `REJECTED` | an operator chose to leave it alone. Final |
 | `PLANNED` | `CLAIMED` | tx 1: one migrator process leases a batch (`claimed_by`, `claim_expires_at`) |
@@ -176,8 +176,20 @@ the row changed again after the move and any `payment_run` for `old_occurrence_n
 to `proposed_due_at`. For a late action other than `RUN_NOW`, check the status it should have set. If
 verification fails, leave the row `MOVED`, fill `last_error`, and pause the migration.
 
+**A failed row never counts as done.** Every resume checks it again, and pauses again if it is still
+wrong. An operator can correct the payment, undo the row, or let it stand with decision `ACCEPT_FAILURE`,
+which needs a `PAUSED` migration and a reason and fills `failure_accepted_by`. An accepted row stays `MOVED`
+with its `last_error`, so `MOVED` in a `COMPLETED` migration always means that someone accepted it.
+
 **Trial and rollout:** `bucket` (0 to 99) comes from a stable hash of `payment_id`. A migration moves rows
-with `bucket < rollout_percent`. When those are done it goes to `PAUSED` below 100 and `COMPLETED` at 100.
+with `bucket < rollout_percent`. When those are done it goes to `PAUSED` below 100. At 100 it goes to
+`COMPLETED` once every row is settled, that is, no row is `NEEDS_REVIEW`, `PLANNED` or `CLAIMED`, and every
+`MOVED` row was accepted.
+
+**Open reviews keep it `RUNNING` at 100%.** Answers are taken as they come, approved rows move at the next
+poll, and the last answer completes the migration. There is no separate status for waiting: at 100%, only
+`NEEDS_REVIEW` is left in `counts` out of the four states above. To undo everything, pause first.
+
 Dry run is the `READY` state: everything is decided and stored, nothing is moved.
 
 **Mapping from `rules`:** `classification` = `Outcome.name()`; `UNAFFECTED`, `REPAIRABLE` and
@@ -187,6 +199,15 @@ Dry run is the `READY` state: everything is decided and stored, nothing is moved
 `"tzdb:" + version` as the writer version and register that name in `WriterHistory`.
 
 Scan rows with `status = 'SCHEDULED'` and `due_at > now`. A row already due belongs to the worker.
+
+**Late payments:** the scan goes by ID, so it can miss a payment booked while it runs, and it never sees
+one booked after it. Before completing at 100%, the migrator therefore decides every such payment that has
+no `migration_row` yet. It does this in the transaction that completes the migration, and again as long as
+that finds something to move. Rows found this way were not in the dry run: clear ones move under the
+approval already given for 100%, unclear ones become reviews and keep the migration open. While it waits
+for answers it looks once a minute. Not covered, and in need of another migration: a booking committed after
+completion by software that still has the old rules, and a payment whose row is already settled
+and that such software then advances to its next occurrence.
 
 ### When the corrected time has already passed
 
@@ -207,7 +228,8 @@ table can still drop the trigger. That is outside what this protects against.) W
 in the same transaction as the change. `actor` is the JWT subject or `system:<component>`.
 Actions: `PAYMENT_CANCELLED`, `HELD_RUN_NOW`, `HELD_SKIP` (scheduler); `MIGRATION_CREATED`,
 `MIGRATION_STARTED`, `MIGRATION_PAUSED`, `MIGRATION_CANCELLED`, `MIGRATION_REVERTED`, `ROW_MOVED`,
-`ROW_REVERTED`, `ROW_APPROVED`, `ROW_REJECTED`, `VERIFY_FAILED`, `LATE_POLICY_CHANGED` (migrator).
+`ROW_REVERTED`, `ROW_APPROVED`, `ROW_REJECTED`, `VERIFY_FAILED`, `ROW_FAILURE_ACCEPTED`,
+`LATE_POLICY_CHANGED` (migrator).
 Put the approver in `approved_by` for `ROW_MOVED`.
 
 ## 6. Kafka

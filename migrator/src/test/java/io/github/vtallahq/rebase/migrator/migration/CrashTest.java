@@ -121,6 +121,24 @@ class CrashTest {
     assertThat(rig.service.row(id, payment).lastError()).isNotNull();
   }
 
+  @Test
+  void aCrashWhileAddingLateBookingsCannotCompleteWithoutThem() {
+    UUID id = rig.scanned();
+    UUID late = rig.utcZone();
+    rig.service.start(id, 100, OPERATOR);
+    rig.killAt(CrashPoint.SCAN_PAGE_WRITTEN);
+    assertThatThrownBy(rig.engine::runOnce).isInstanceOf(Rig.Killed.class);
+    assertThat(rig.status(id)).isEqualTo(Status.RUNNING);
+    assertThat(rig.store.row(id, late)).isEmpty();
+
+    rig.close();
+    rig = new Rig(db, clock);
+    rig.engine.runOnce();
+
+    assertThat(rig.status(id)).isEqualTo(Status.COMPLETED);
+    assertThat(rig.dueAt(late)).isEqualTo(NEW_NINE);
+  }
+
   /** The reason a lease must not block the worker: a dead migrator may never come back. */
   @Test
   void aDeadMigratorsLeaseDoesNotStopThePayment() {

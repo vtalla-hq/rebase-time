@@ -343,7 +343,9 @@ class MigrationFlowTest {
     assertRefused(
         HttpStatus.CONFLICT, () -> rig.service.decide(id, rejected, null, "again", OPERATOR));
 
-    assertThat(rig.start(id, 100).status()).isEqualTo(Status.COMPLETED);
+    Migration open = rig.start(id, 100);
+    assertThat(open.status()).as("one answer is missing").isEqualTo(Status.RUNNING);
+    assertThat(open.finishedAt()).isNull();
 
     assertThat(rig.dueAt(approved)).isEqualTo(NEW_NINE);
     assertThat(audited(approved, "ROW_MOVED")).contains(OPERATOR);
@@ -351,8 +353,66 @@ class MigrationFlowTest {
     assertThat(rig.state(id, rejected)).isEqualTo(RowState.REJECTED);
     assertThat(rig.state(id, edited)).isEqualTo(RowState.OVERTAKEN);
     assertThat(rig.state(id, unanswered)).isEqualTo(RowState.NEEDS_REVIEW);
-    assertRefused(
-        HttpStatus.CONFLICT, () -> rig.service.decide(id, unanswered, null, "late", OPERATOR));
+
+    rig.service.decide(id, unanswered, NEW_NINE, "reached them at last", OPERATOR);
+    rig.engine.runOnce();
+
+    assertThat(rig.dueAt(unanswered)).isEqualTo(NEW_NINE);
+    assertThat(rig.state(id, unanswered)).isEqualTo(RowState.VERIFIED);
+    assertThat(rig.status(id)).isEqualTo(Status.COMPLETED);
+  }
+
+  @Test
+  void paymentsBookedDuringOrAfterTheScanAreStillRepaired() {
+    for (int i = 0; i < 5; i++) {
+      rig.utcZone();
+    }
+    UUID behind = new UUID(0, 1); // the scan goes by ID and is past this one
+    rig.hook =
+        point -> {
+          if (point == CrashPoint.SCAN_PAGE_COMMITTED) {
+            rig.hook = p -> {};
+            rig.jdbc
+                .sql("UPDATE payment SET id = ? WHERE id = ?")
+                .params(behind, rig.utcZone())
+                .update();
+          }
+        };
+    UUID id = rig.scanned();
+    assertThat(rig.store.row(id, behind)).isEmpty();
+    UUID afterTheScan = rig.utcZone();
+
+    assertThat(rig.start(id, 100).status()).isEqualTo(Status.COMPLETED);
+
+    for (UUID payment : List.of(behind, afterTheScan)) {
+      assertThat(rig.dueAt(payment)).isEqualTo(NEW_NINE);
+      assertThat(rig.state(id, payment)).isEqualTo(RowState.VERIFIED);
+    }
+  }
+
+  /** A process that did not do the scan has to learn the customers' habits again first. */
+  @Test
+  void anUnclearLateBookingKeepsTheMigrationOpenAfterARestart() {
+    UUID id = rig.scanned();
+    UUID late = rig.utcZone("BILL", OLD_NINE, Instant.parse("2026-12-01T00:00:00Z"));
+    rig.close();
+    rig = new Rig(db, clock);
+
+    assertThat(rig.start(id, 100).status()).isEqualTo(Status.RUNNING);
+    assertRow(id, late, RowState.NEEDS_REVIEW, "INSUFFICIENT_EVIDENCE", null);
+
+    // While it only waits for answers, it looks for more bookings once a minute.
+    UUID later = rig.utcZone();
+    rig.engine.runOnce();
+    assertThat(rig.store.row(id, later)).isEmpty();
+    clock.advance(Duration.ofMinutes(1));
+    rig.engine.runOnce();
+    assertThat(rig.state(id, later)).isEqualTo(RowState.VERIFIED);
+
+    rig.jdbc.sql("UPDATE payment SET status = 'CANCELLED' WHERE id = ?").param(late).update();
+    rig.engine.runOnce();
+    assertThat(rig.state(id, late)).isEqualTo(RowState.OVERTAKEN);
+    assertThat(rig.status(id)).as("nothing left to answer").isEqualTo(Status.COMPLETED);
   }
 
   @Test
@@ -461,7 +521,7 @@ class MigrationFlowTest {
   }
 
   @Test
-  void failedVerificationKeepsTheRowAndPauses() {
+  void aRowThatFailedVerificationIsCheckedAgainOnEveryResume() {
     UUID wrongTime = rig.utcZone();
     UUID fine = rig.utcZone();
     UUID id = rig.scanned();
@@ -483,9 +543,53 @@ class MigrationFlowTest {
     assertThat(audited(wrongTime, "VERIFY_FAILED")).contains("2027-01-04T18:00:00Z");
     assertThat(rig.state(id, fine)).isEqualTo(RowState.VERIFIED);
 
-    // Resuming means the operator has seen it, so it does not stop the migration twice.
-    assertThat(rig.start(id, 100).status()).isEqualTo(Status.COMPLETED);
+    Migration resumed = rig.start(id, 100);
+    assertThat(resumed.status()).as("still wrong, so not done").isEqualTo(Status.PAUSED);
     assertThat(rig.state(id, wrongTime)).isEqualTo(RowState.MOVED);
+
+    rig.tamper("UPDATE payment SET due_at = '2027-01-04T16:00Z' WHERE id = ?", wrongTime);
+    assertThat(rig.start(id, 100).status()).isEqualTo(Status.COMPLETED);
+    assertThat(rig.state(id, wrongTime)).isEqualTo(RowState.VERIFIED);
+    assertThat(rig.service.row(id, wrongTime).lastError()).isNull();
+  }
+
+  @Test
+  void aFailedRowCanBeUndoneOrAcceptedByAPerson() {
+    UUID undone = rig.utcZone();
+    UUID accepted = rig.utcZone();
+    UUID fine = rig.utcZone();
+    UUID id = rig.scanned();
+    rig.service.start(id, 100, OPERATOR);
+    rig.hook =
+        point -> {
+          if (point == CrashPoint.MOVE_COMMITTED) {
+            for (UUID payment : List.of(undone, accepted)) {
+              rig.tamper("UPDATE payment SET due_at = '2027-01-04T18:00Z' WHERE id = ?", payment);
+            }
+          }
+        };
+    rig.engine.runOnce();
+    rig.hook = point -> {};
+    assertThat(rig.service.get(id).pauseReason()).contains("2 moved payment");
+
+    assertThat(rig.service.revertRow(id, undone, "back to the old time", OPERATOR).state())
+        .isEqualTo(RowState.REVERTED);
+    assertRefused(HttpStatus.CONFLICT, () -> rig.service.acceptFailure(id, fine, "x", OPERATOR));
+    assertRefused(HttpStatus.CONFLICT, () -> rig.service.acceptFailure(id, undone, "x", OPERATOR));
+    assertThat(rig.start(id, 100).status()).as("one is still open").isEqualTo(Status.PAUSED);
+
+    MigrationRow row = rig.service.acceptFailure(id, accepted, "customer asked for 10", OPERATOR);
+    assertThat(row.failureAcceptedBy()).isEqualTo(OPERATOR);
+    assertThat(row.state()).as("never called verified").isEqualTo(RowState.MOVED);
+    assertThat(row.lastError()).isNotNull();
+    assertThat(audited(accepted, "ROW_FAILURE_ACCEPTED")).contains("asked for 10", OPERATOR);
+    assertRefused(
+        HttpStatus.CONFLICT, () -> rig.service.acceptFailure(id, accepted, "again", OPERATOR));
+
+    assertThat(rig.start(id, 100).status()).isEqualTo(Status.COMPLETED);
+    assertThat(rig.dueAt(undone)).isEqualTo(OLD_NINE);
+    assertRefused(
+        HttpStatus.CONFLICT, () -> rig.service.acceptFailure(id, accepted, "late", OPERATOR));
   }
 
   @Test

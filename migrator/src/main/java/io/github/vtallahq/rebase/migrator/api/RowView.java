@@ -28,4 +28,5 @@ record RowView(
     Instant revertedAt,
     String decidedBy,
     Instant decidedAt,
-    String lastError) {}
+    String lastError,
+    String failureAcceptedBy) {}

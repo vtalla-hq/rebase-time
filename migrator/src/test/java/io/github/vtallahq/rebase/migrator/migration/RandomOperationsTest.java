@@ -39,6 +39,7 @@ class RandomOperationsTest {
     APPROVE,
     REJECT,
     CANCEL_A_PAYMENT,
+    BOOK,
     CANCEL_MIGRATION,
     NEW_MIGRATION
   }
@@ -67,7 +68,29 @@ class RandomOperationsTest {
       rig.engine.runOnce();
       Migration last = rig.store.list(1).getFirst();
       if (last.status() == Status.READY || last.status() == Status.PAUSED) {
-        assertThat(rig.start(last.id(), 100).status()).isEqualTo(Status.COMPLETED);
+        rig.start(last.id(), 100);
+      }
+      if (rig.status(last.id()) == Status.RUNNING) {
+        List<MigrationRow> open =
+            rig.store.rows(last.id(), RowState.NEEDS_REVIEW, null, null, null, 99);
+        assertThat(open).as("the only thing worth waiting for").isNotEmpty();
+        answerAll(rig, last.id());
+        clock.advance(Duration.ofMinutes(1));
+        rig.engine.runOnce();
+        answerAll(rig, last.id()); // late bookings
+        rig.engine.runOnce();
+        assertThat(rig.status(last.id())).isEqualTo(Status.COMPLETED);
+        assertThat(
+                rig.count(
+                    """
+                    SELECT count(*) FROM payment p WHERE status = 'SCHEDULED' AND due_at > ?
+                        AND NOT EXISTS (SELECT 1 FROM migration_row r
+                                        WHERE r.migration_id = ? AND r.payment_id = p.id)
+                    """,
+                    clock.instant().atOffset(java.time.ZoneOffset.UTC),
+                    last.id()))
+            .as("payments it never looked at")
+            .isZero();
       }
       clock.advance(Duration.ofDays(1));
       rig.runWorker();
@@ -90,19 +113,33 @@ class RandomOperationsTest {
     }
   }
 
+  private static void answerAll(Rig rig, UUID migration) {
+    for (MigrationRow open :
+        rig.store.rows(migration, RowState.NEEDS_REVIEW, null, null, null, 99)) {
+      try {
+        rig.service.decide(migration, open.paymentId(), null, "random", OPERATOR);
+      } catch (ApiException overtaken) {
+        // It changed since the scan, which settles it too.
+      }
+    }
+  }
+
   private static List<UUID> seed(Rig rig, Random random) {
     List<UUID> payments = new ArrayList<>();
     for (int i = 0; i < 10; i++) {
-      String type = TYPES[random.nextInt(TYPES.length)];
-      Instant due = OLD_NINE.plusSeconds(1200L * random.nextInt(6));
-      payments.add(
-          switch (random.nextInt(4)) {
-            case 0 -> rig.weekly(type, "America/Vancouver", null);
-            case 1 -> rig.utcZone(type, due, Instant.parse("2026-12-01T00:00:00Z")); // unclear
-            default -> rig.utcZone(type, due, BEFORE_THE_CHANGE);
-          });
+      payments.add(book(rig, random));
     }
     return payments;
+  }
+
+  private static UUID book(Rig rig, Random random) {
+    String type = TYPES[random.nextInt(TYPES.length)];
+    Instant due = OLD_NINE.plusSeconds(1200L * random.nextInt(6));
+    return switch (random.nextInt(4)) {
+      case 0 -> rig.weekly(type, "America/Vancouver", null);
+      case 1 -> rig.utcZone(type, due, Instant.parse("2026-12-01T00:00:00Z")); // unclear
+      default -> rig.utcZone(type, due, BEFORE_THE_CHANGE);
+    };
   }
 
   private static Rig perform(
@@ -137,6 +174,7 @@ class RandomOperationsTest {
                         + " WHERE id = ? AND status IN ('SCHEDULED', 'HELD')")
                 .param(payment)
                 .update();
+        case BOOK -> payments.add(book(rig, r));
         case CANCEL_MIGRATION -> rig.service.cancel(id, "random", OPERATOR);
         case NEW_MIGRATION -> rig.scanned();
       }

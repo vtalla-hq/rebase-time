@@ -100,7 +100,8 @@ class RowVerifier {
               if (!good.isEmpty()) {
                 jdbc.sql(
                         """
-                        UPDATE migration_row SET state = 'VERIFIED', verified_at = :now
+                        UPDATE migration_row SET state = 'VERIFIED', verified_at = :now,
+                            last_error = NULL
                         WHERE migration_id = :migration AND payment_id IN (:good)
                         """)
                     .param("now", utc(clock.instant()))
@@ -156,13 +157,17 @@ class RowVerifier {
                     null));
           }
           if (failures > 0) {
-            mover.pause(m, failures + " moved payments did not pass verification");
+            mover.pause(
+                m,
+                failures
+                    + " moved payments did not pass verification. Correct, undo or accept each one,"
+                    + " then resume");
             crash.reached(CrashPoint.VERIFY_FAILURE_WRITTEN);
           }
         });
   }
 
-  /** Rows that already failed are left out: resuming means an operator has seen them. */
+  /** Rows that failed before are checked again, until they pass or an operator accepts them. */
   private List<Check> moved(UUID migrationId, int limit) {
     return jdbc.sql(
             """
@@ -173,7 +178,8 @@ class RowVerifier {
             JOIN payment p ON p.id = r.payment_id
             LEFT JOIN payment_run run
                 ON run.payment_id = r.payment_id AND run.occurrence_no = r.old_occurrence_no
-            WHERE r.migration_id = :migration AND r.state = 'MOVED' AND r.last_error IS NULL
+            WHERE r.migration_id = :migration AND r.state = 'MOVED'
+              AND r.failure_accepted_by IS NULL
             ORDER BY r.payment_id LIMIT :limit FOR UPDATE OF r SKIP LOCKED
             """)
         .param("migration", migrationId)

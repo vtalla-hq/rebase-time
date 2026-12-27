@@ -62,6 +62,8 @@ type MigrationRow {
   decidedBy: String
   decidedAt: Instant
   lastError: String
+  "Set when an operator let a failed verification stand."
+  failureAcceptedBy: String
 }
 
 type Payment {

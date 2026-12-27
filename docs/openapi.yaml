@@ -186,6 +186,10 @@ paths:
     post:
       tags: [migrator]
       summary: Approve and run, or resume, up to a share of rows (operator). From READY or PAUSED
+      description: |
+        Below 100 the migration pauses when its share is done. At 100 it completes once every row is settled,
+        so it stays RUNNING while rows wait for an answer. Rows that failed verification are checked again,
+        and pause it again if they are still wrong.
       requestBody:
         required: true
         content:
@@ -251,7 +255,11 @@ paths:
     parameters: [{$ref: '#/components/parameters/Id'}, {$ref: '#/components/parameters/PaymentId'}]
     post:
       tags: [migrator]
-      summary: Answer a NEEDS_REVIEW row (operator)
+      summary: Answer a NEEDS_REVIEW row, or accept a failed verification (operator)
+      description: |
+        APPROVE and REJECT answer a NEEDS_REVIEW row while the migration is READY, RUNNING or PAUSED.
+        ACCEPT_FAILURE lets a MOVED row with a lastError stand while the migration is PAUSED, so that it
+        no longer keeps the migration from completing. Anything else is a 409.
       requestBody:
         required: true
         content:
@@ -260,7 +268,7 @@ paths:
               type: object
               required: [decision, reason]
               properties:
-                decision: {enum: [APPROVE, REJECT]}
+                decision: {enum: [APPROVE, REJECT, ACCEPT_FAILURE]}
                 dueAt: {type: string, format: date-time, description: Required for APPROVE. Any future instant; normally one of the candidates}
                 reason: {type: string, minLength: 1, maxLength: 500}
       responses:
@@ -482,6 +490,7 @@ components:
         decidedBy: {type: [string, 'null']}
         decidedAt: {type: [string, 'null'], format: date-time}
         lastError: {type: [string, 'null']}
+        failureAcceptedBy: {type: [string, 'null'], description: The operator who let a failed verification stand}
     LatePolicy:
       type: object
       required: [paymentType, policy]

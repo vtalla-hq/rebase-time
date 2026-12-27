@@ -256,6 +256,7 @@ public class MigrationStore {
         rs.getString("decided_by"),
         instant(rs, "decided_at"),
         rs.getString("last_error"),
+        rs.getString("failure_accepted_by"),
         rs.getBoolean("reversible"));
   }
 

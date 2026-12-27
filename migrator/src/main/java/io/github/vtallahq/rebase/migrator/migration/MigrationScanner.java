@@ -57,6 +57,11 @@ class MigrationScanner {
   private final CrashPoint.Hook crash;
   private final int pageSize;
 
+  /** Slow to build, so it is kept for the payments that turn up after the scan. */
+  private volatile Decider prepared;
+
+  private record Decider(UUID migration, TzHistory history, Classifier classifier) {}
+
   MigrationScanner(
       MigrationStore store,
       PaymentRepository payments,
@@ -79,20 +84,12 @@ class MigrationScanner {
   }
 
   void scan(Migration m) {
-    TzHistory history = TzReleases.history(m.fromTzdb(), m.toTzdb());
-    RegionZones regions = regionZones();
-    Classifier classifier =
-        new Classifier(
-            history,
-            regions,
-            writerHistory(history),
-            CustomerPatterns.from(everyPayment(history), history, regions),
-            ScoringRules.DEFAULT);
-
+    prepare(m);
+    Decider decider = prepared;
     UUID after = lastScanned(m.id());
     while (true) {
       UUID from = after;
-      UUID next = tx.execute(s -> scanPage(m, classifier, history, from));
+      UUID next = tx.execute(s -> scanPage(m, decider, from));
       if (next == null) {
         break;
       }
@@ -109,8 +106,59 @@ class MigrationScanner {
     crash.reached(CrashPoint.SCAN_END_COMMITTED);
   }
 
+  /**
+   * Reads every payment once to learn what customers usually do, unless this process has already
+   * done so for this migration. Never call it while holding a lock.
+   */
+  void prepare(Migration m) {
+    if (prepared != null && prepared.migration().equals(m.id())) {
+      return;
+    }
+    TzHistory history = TzReleases.history(m.fromTzdb(), m.toTzdb());
+    RegionZones regions = regionZones();
+    Classifier classifier =
+        new Classifier(
+            history,
+            regions,
+            writerHistory(history),
+            CustomerPatterns.from(everyPayment(history), history, regions),
+            ScoringRules.DEFAULT);
+    prepared = new Decider(m.id(), history, classifier);
+  }
+
+  /**
+   * Decides up to a page of payments that have no row yet: booked behind the scan or after it, or
+   * due during it and since moved on to their next occurrence. The caller holds the migration row
+   * exclusively. Returns true if there may be more, or if {@link #prepare} has to run first.
+   */
+  boolean addLatePayments(Migration m) {
+    Instant now = clock.instant();
+    List<UUID> ids =
+        jdbc.sql(
+                """
+                SELECT id FROM payment p WHERE status = 'SCHEDULED' AND due_at > :now
+                    AND NOT EXISTS (SELECT 1 FROM migration_row r
+                                    WHERE r.migration_id = :migration AND r.payment_id = p.id)
+                ORDER BY id LIMIT :limit
+                """)
+            .param("now", utc(now))
+            .param("migration", m.id())
+            .param("limit", pageSize)
+            .query(UUID.class)
+            .list();
+    if (ids.isEmpty()) {
+      return false;
+    }
+    Decider decider = prepared;
+    if (decider == null || !decider.migration().equals(m.id())) {
+      return true;
+    }
+    insertRows(m, decider, ids, now);
+    return ids.size() == pageSize;
+  }
+
   /** Returns the last payment looked at, or null when there is nothing left to do. */
-  private UUID scanPage(Migration m, Classifier classifier, TzHistory history, UUID after) {
+  private UUID scanPage(Migration m, Decider decider, UUID after) {
     if (!isScanning(store.lockShared(m.id()).orElseThrow())) {
       return null; // cancelled
     }
@@ -129,6 +177,11 @@ class MigrationScanner {
     if (ids.isEmpty()) {
       return null;
     }
+    insertRows(m, decider, ids, now);
+    return ids.getLast();
+  }
+
+  private void insertRows(Migration m, Decider decider, List<UUID> ids, Instant now) {
     List<Payment> page =
         payments.findAll(ids).stream()
             // The worker may have run one between the two reads.
@@ -140,8 +193,8 @@ class MigrationScanner {
             .map(
                 p -> {
                   StoredPayment stored =
-                      StoredPaymentAdapter.adapt(p, regions.get(p.customerId()), history);
-                  return insertParameters(m, p, classifier.classify(stored, now));
+                      StoredPaymentAdapter.adapt(p, regions.get(p.customerId()), decider.history());
+                  return insertParameters(m, p, decider.classifier().classify(stored, now));
                 })
             .toArray(SqlParameterSource[]::new);
     batch.batchUpdate(
@@ -156,7 +209,6 @@ class MigrationScanner {
         """,
         rows);
     crash.reached(CrashPoint.SCAN_PAGE_WRITTEN);
-    return ids.getLast();
   }
 
   private SqlParameterSource insertParameters(Migration m, Payment p, Classification c) {

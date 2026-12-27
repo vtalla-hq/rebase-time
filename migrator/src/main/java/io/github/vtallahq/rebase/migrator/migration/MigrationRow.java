@@ -10,6 +10,7 @@ import java.util.UUID;
  *
  * @param candidates JSON array, as stored
  * @param evidence JSON array, as stored
+ * @param failureAcceptedBy the operator who let a failed verification stand
  * @param reversible true if undo was still possible when this was read
  */
 public record MigrationRow(
@@ -37,4 +38,5 @@ public record MigrationRow(
     String decidedBy,
     Instant decidedAt,
     String lastError,
+    String failureAcceptedBy,
     boolean reversible) {}
