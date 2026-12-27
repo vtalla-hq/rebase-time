@@ -6,7 +6,5 @@ datasources:
     url: http://prometheus:9090
     isDefault: true
     jsonData: {timeInterval: 5s}
-  - name: Jaeger
-    uid: jaeger
-    type: jaeger
-    url: http://jaeger:16686
+  # No Jaeger here: Grafana 13.4.1 calls /api/services, which Jaeger 2.23 no longer serves (404).
+  # Traces are at http://localhost:16686.

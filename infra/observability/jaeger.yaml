@@ -5,7 +5,7 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter, tail_sampling, batch]
       exporters: [jaeger_storage_exporter]
 
 extensions:
@@ -28,6 +28,22 @@ processors:
   memory_limiter:
     check_interval: 1s
     limit_mib: 150
+  # The worker and the outbox publisher poll several times a second, and each empty poll is a trace.
+  # Keep a trace if any policy matches: it reached Kafka, served an API call, or failed.
+  tail_sampling:
+    decision_wait: 5s
+    num_traces: 5000
+    policies:
+      - name: reached-kafka
+        type: string_attribute
+        string_attribute: {key: messaging.kafka.consumer.group, values: [".+"], enabled_regex_matching: true}
+      - name: api-call-or-failure
+        type: ottl_condition
+        ottl_condition:
+          error_mode: ignore
+          span:
+            - 'attributes["uri"] != nil and not IsMatch(attributes["uri"], "^/actuator")'
+            - 'attributes["exception"] != nil and attributes["exception"] != "none"'
   batch:
 
 exporters:
