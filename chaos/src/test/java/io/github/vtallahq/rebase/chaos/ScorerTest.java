@@ -141,6 +141,8 @@ class ScorerTest {
     assertThat(repairs(new Observed.Move(0, "NEEDS_REVIEW", null, null)))
         .containsEntry("stale_sent_to_review", 1L)
         .containsEntry("stale_left_alone", 0L);
+    assertThat(repairs(new Observed.Move(0, "REJECTED", null, null)))
+        .containsEntry("stale_sent_to_review", 1L);
     assertThat(repairs(new Observed.Move(0, "UNAFFECTED", null, null)))
         .containsEntry("stale_left_alone", 1L);
     assertThat(repairs(new Observed.Move(0, "PLANNED", RIGHT, null)))

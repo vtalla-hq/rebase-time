@@ -38,7 +38,7 @@ final class Results {
     s.append("\n## ").append(what).append(" (").append(o.text("label")).append(")\n\n");
     provenance(s, o);
     s.append(
-        ("%nVerdict: **%s**. %d kills in %d chunks (%s), %d of them while a migration was active or"
+        ("%nVerdict: **%s**. %d kills in %d chunk(s) (%s), %d of them while a migration was active or"
                 + " payments were due.%n%n")
             .formatted(
                 safe(m) ? "no double, missed or unfinished payments" : "FAILED",
@@ -58,8 +58,8 @@ final class Results {
     s.append("\nRepair choices on the same rows");
     s.append(migrated ? ":" : " (no migrator in this run):").append("\n\n");
     s.append(migrated ? "| | Rebase " : "| ")
-        .append("| One-line SQL | SQL with cutoff | No fix |\n");
-    s.append(migrated ? "|---|---" : "|---").append("|---|---|---|\n");
+        .append("| One-line shift | Shift with cutoff | Recompute saved local times | No fix |\n");
+    s.append(migrated ? "|---|---" : "|---").append("|---|---|---|---|\n");
     choice(s, m, migrated, "Stale rows", "stale");
     choice(s, m, migrated, "Correct repairs", "correct_repairs");
     choice(s, m, migrated, "Wrong repairs", "wrong_repairs");
@@ -178,7 +178,7 @@ final class Results {
   private static void choice(
       StringBuilder s, Map<String, Long> m, boolean migrated, String title, String metric) {
     s.append("| ").append(title).append(" |");
-    for (String who : List.of("rebase", "shift", "cutoff", "none")) {
+    for (String who : List.of("rebase", "shift", "cutoff", "recompute", "none")) {
       if (migrated || !who.equals("rebase")) {
         s.append(' ').append(get(m, who + "." + metric)).append(" |");
       }

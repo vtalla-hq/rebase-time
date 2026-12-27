@@ -48,6 +48,15 @@ final class Api {
     post(Stack.MIGRATOR_PORT, "/api/v1/migrations/" + id + "/start", "{\"percent\": 100}", token);
   }
 
+  /** Leaves the payment as it is: what happens when nobody finds a better answer. */
+  void declineReview(String migration, String payment) throws Exception {
+    post(
+        Stack.MIGRATOR_PORT,
+        "/api/v1/migrations/" + migration + "/rows/" + payment + "/decision",
+        "{\"decision\": \"REJECT\", \"reason\": \"chaos run: nobody answered\"}",
+        token);
+  }
+
   private String post(int port, String path, String body, String bearer) throws Exception {
     HttpRequest.Builder r =
         HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))

@@ -86,7 +86,7 @@ final class Chunk {
         Stack.waitFor("scan", 300, () -> status(db).equals("READY"));
         long move = System.nanoTime();
         api.startMigration(db.text("SELECT id FROM migration"));
-        Stack.waitFor("migration", 600, () -> ended(db));
+        Stack.waitFor("migration", 600, () -> settled(db));
         long end = System.nanoTime();
         Instant endClock = Instant.now().plus(offset);
         long moved =
@@ -96,7 +96,7 @@ final class Chunk {
         metrics.put("bench.scan_ms", (move - scan) / 1_000_000);
         metrics.put("bench.rows_moved", moved);
         metrics.put("bench.move_ms", (end - move) / 1_000_000);
-        metrics.put("bench.completed", status(db).equals("COMPLETED") ? 1L : 0L);
+        metrics.put("bench.completed", status(db).equals("PAUSED") ? 0L : 1L);
         latency("quiet", load, db, quiet, scan, quietClock, scanClock);
         latency("migrating", load, db, scan, end, scanClock, endClock);
       }
@@ -150,6 +150,7 @@ final class Chunk {
               .map(TzRelease::bundled)
               .toList();
       baseline("none", Map.of());
+      baseline("recompute", db.tryBaseline(Db.RECOMPUTE_LOCAL, releases));
       baseline("shift", db.tryBaseline(Db.ONE_LINE_SHIFT, releases));
       baseline("cutoff", db.tryBaseline(Db.SHIFT_WITH_CUTOFF, releases));
     }
@@ -180,14 +181,16 @@ final class Chunk {
       load.start(o.number("load"));
       api.createMigration(o.text("from"), target, o.number("batch"));
       Thread approver = Thread.ofPlatform().daemon().start(() -> approveWhenReady(stack, api));
-      for (int k = 0; k < kills && !ended(db); k++) {
+      for (int k = 0; k < kills && !settled(db); k++) {
         String victim = random.nextBoolean() ? Stack.MIGRATOR : Stack.SCHEDULER;
         killAndRestart(stack, db, victim, offset);
       }
       stack.awaitHealthy(Stack.MIGRATOR);
       stack.awaitHealthy(Stack.SCHEDULER);
       try {
-        Stack.waitFor("migration", 180, () -> ended(db));
+        Stack.waitFor("migration", 180, () -> settled(db));
+        declineReviews(db, api);
+        Stack.waitFor("completion", 120, () -> ended(db));
       } catch (IllegalStateException e) {
         throw new IllegalStateException(
             "Migration stuck in " + status(db) + "\n" + stack.logs(Stack.MIGRATOR), e);
@@ -256,8 +259,8 @@ final class Chunk {
       Thread.sleep(700); // no health check; its JVM needs a moment
     }
     Thread.sleep(random.nextInt(o.number("window-ms")));
-    if (o.migrator() && ended(db)) {
-      return; // the migration finished first; a kill now would prove nothing about it
+    if (o.migrator() && settled(db)) {
+      return; // the last row moved first; a kill now would prove nothing about it
     }
     boolean busy = o.migrator() || unfinishedWork(db, offset) > 0;
     stack.kill(victim);
@@ -317,6 +320,31 @@ final class Chunk {
 
   private static String status(Db db) throws Exception {
     return String.valueOf(db.text("SELECT status FROM migration"));
+  }
+
+  /** Every move is done. Open reviews keep a migration RUNNING until a person answers them. */
+  private static boolean settled(Db db) throws Exception {
+    return ended(db)
+        || db.number(
+                """
+                SELECT count(*) FROM migration m
+                WHERE status = 'RUNNING' AND rollout_percent = 100 AND NOT EXISTS (
+                    SELECT 1 FROM migration_row r WHERE r.migration_id = m.id
+                        AND r.state IN ('PLANNED', 'CLAIMED', 'MOVED'))
+                """)
+            == 1;
+  }
+
+  private static void declineReviews(Db db, Api api) throws Exception {
+    String migration = db.text("SELECT id FROM migration");
+    for (String payment :
+        db.texts("SELECT payment_id::text FROM migration_row WHERE state = 'NEEDS_REVIEW'")) {
+      try {
+        api.declineReview(migration, payment);
+      } catch (IllegalStateException e) {
+        // It ran in the meantime. The wait for completion shows whether that was all.
+      }
+    }
   }
 
   private static boolean ended(Db db) throws Exception {

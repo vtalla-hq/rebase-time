@@ -47,6 +47,15 @@ final class Db implements AutoCloseable {
                 SELECT min(first_seen_at) FROM app_release a WHERE a.tzdb_version >= r.release)
           """;
 
+  /**
+   * For rows that kept the local time: work the instant out again, under PostgreSQL's own rules.
+   */
+  static final String RECOMPUTE_LOCAL =
+      """
+      UPDATE payment SET due_at = local_date_time AT TIME ZONE zone_id
+      WHERE status = 'SCHEDULED' AND local_date_time IS NOT NULL
+      """;
+
   private final Connection c;
 
   Db(String url, String user, String password) throws SQLException {
@@ -80,6 +89,12 @@ final class Db implements AutoCloseable {
         ResultSet rs = s.executeQuery(sql)) {
       return rs.next() ? rs.getString(1) : null;
     }
+  }
+
+  List<String> texts(String sql) throws SQLException {
+    List<String> all = new ArrayList<>();
+    query(sql, rs -> all.add(rs.getString(1)));
+    return all;
   }
 
   /** Runs a baseline, reads every resulting time, and takes it back. */

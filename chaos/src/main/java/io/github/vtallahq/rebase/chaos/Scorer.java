@@ -63,7 +63,8 @@ final class Scorer {
             },
             a -> {
               Observed.Move move = move(a, o);
-              return move != null && move.state().equals("NEEDS_REVIEW");
+              return move != null
+                  && (move.state().equals("NEEDS_REVIEW") || move.state().equals("REJECTED"));
             });
     for (Answer a : answers) {
       Observed.Move move = move(a, o);

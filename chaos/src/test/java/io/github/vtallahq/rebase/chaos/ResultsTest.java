@@ -12,7 +12,7 @@ class ResultsTest {
   void theVerdictSaysWhatWasMeasured() {
     Map<String, Long> clean = Map.of("kills", 7L, "chunks", 2L, "kills_of_migrator", 7L);
     assertThat(Results.kills(COARSE, clean))
-        .contains("Verdict: **no double, missed or unfinished payments**. 7 kills in 2 chunks")
+        .contains("Verdict: **no double, missed or unfinished payments**. 7 kills in 2 chunk(s)")
         .contains("Claim strategy: coarse baseline")
         .doesNotContain("%");
     assertThat(Results.kills(COARSE, Map.of("live.double_runs", 1L)))

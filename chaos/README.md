@@ -22,10 +22,10 @@ At the last kill it appends one section to `docs/RESULTS.md` with the command, m
 
 ## One chunk
 
-1. Fresh PostgreSQL, Kafka and schema. A new seed gives new rows. Both SQL baselines run on them and are rolled back.
+1. Fresh PostgreSQL, Kafka and schema. A new seed gives new rows. The SQL baselines run on them and are rolled back.
 2. Scheduler and migrator start at 2027-01-04 15:59:30 UTC, half a minute before many payments are due. Clients book 20 payments a second, due seconds later, and resend a booking with the same key if the answer is lost.
 3. A migration scans, is approved and moves rows. Meanwhile the scheduler or the migrator, at random, is killed up to `--window-ms` after it is healthy. One kill in ten doesn't wait for health.
-4. The migration finishes. The scheduler restarts with its clock past the last payment, so everything runs.
+4. The moves finish. The harness declines every open review, so those payments keep their stored time, and the migration must reach `COMPLETED`. The scheduler restarts with its clock past the last payment, so everything runs.
 5. The score is taken. If the migration ends early, the chunk has fewer kills and the next one makes up for it.
 
 Each service container sees its own jar and nothing else of the machine, so the migrator cannot read the key.
@@ -36,13 +36,13 @@ Each service container sees its own jar and nothing else of the machine, so the 
 |---|---|
 | Double run | One run key with two runs, charge events or ledger entries. Also a later occurrence that ran at any time but its own, which is what a move after a run causes |
 | Missed run | No run after everything drained, unless the late policy held or skipped it. Also a run without a ledger entry |
-| Wrong time | It ran, but not when the customer meant. Rows waiting for a person run at their stored time, so they count here |
+| Wrong time | It ran, but not when the customer meant. Reviews are declined, so a stale row sent to review counts here |
 | Correct or wrong repair | The row was moved, and the new time matches the key or doesn't |
-| Sent to review | Still waiting for a person. The harness never answers |
+| Sent to review | Left for a person. The harness never picks a time: it declines them all at the end |
 
 Exit code 3 means a double, missed, lost or unfinished payment. Wrong repairs are reported but don't fail the run: they are about judgement, not safety.
 
-**One-line SQL** shifts every affected row by the difference between old and new rules, using the main zone of the region for bare UTC rows. **SQL with cutoff** does that for rows written before any registered application first ran the new rules. Both are in `Db.java`. "Wrong time if nobody acts further" is the figure to compare across columns.
+**One-line shift** shifts every affected row by the difference between old and new rules, using the main zone of the region for bare UTC rows. **Shift with cutoff** does that for rows written before any registered application first ran the new rules. **Recompute saved local times** is the usual advice for rows that kept one, `local_date_time AT TIME ZONE zone_id`, and leaves all others alone. It uses PostgreSQL's own timezone data. All three are in `Db.java`. "Wrong time if nobody acts further" is the figure to compare across columns.
 
 ## Does it catch anything?
 
