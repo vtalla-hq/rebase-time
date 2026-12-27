@@ -6,7 +6,8 @@ In 2026 BC, Alberta, the Northwest Territories and Manitoba stopped changing the
 earlier for January 2027 was stored as 17:00 UTC. The right time is now 16:00 UTC, so it would run an hour late. Updating the server fixes
 new bookings, not saved ones.
 
-There is no live site; it runs on your own computer. All payments here are synthetic.
+**Try the console:** https://rebase-time.vercel.app. It runs in your browser on made-up data, with no server behind it. The real
+services run on your own computer. All payments here are synthetic.
 
 ![Dry run, 1% trial, full move, a review and the audit log](docs/demo.gif)
 
