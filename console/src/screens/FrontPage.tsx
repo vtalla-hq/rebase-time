@@ -3,39 +3,39 @@ import { href } from '../route'
 import './FrontPage.css'
 
 /**
- * Benchmark and chaos figures from docs/RESULTS.md (coarse-1000 run) and README.md.
+ * Benchmark and chaos figures from docs/RESULTS.md (row-1000 run) and README.md.
  * Update this object when a new run finishes.
  */
 const RESULTS = {
-  totalPayments: 520_000,
-  stalePayments: 126_483,
+  totalPayments: 528_000,
+  stalePayments: 128_477,
   repaired: {
-    rebase: 95_879,
-    sqlCutoff: 85_930,
-    sqlOneLine: 122_808,
+    rebase: 97_367,
+    sqlCutoff: 87_242,
+    sqlOneLine: 124_744,
   },
   goodMadeWrong: {
-    rebase: 65,
-    sqlCutoff: 990,
-    sqlOneLine: 172_062,
+    rebase: 67,
+    sqlCutoff: 1_001,
+    sqlOneLine: 174_685,
   },
   stillWrongIfNoAction: {
-    rebase: 30_669,
-    sqlCutoff: 41_543,
-    sqlOneLine: 175_737,
+    rebase: 31_177,
+    sqlCutoff: 42_236,
+    sqlOneLine: 178_418,
   },
   sentToReview: {
-    rebase: 57_232,
+    rebase: 58_134,
     sqlCutoff: 0,
     sqlOneLine: 0,
   },
-  // README.md rounds 57,232 - 30,272 (= 26,960 in docs/RESULTS.md) to 27,000.
+  // README.md rounds 58,134 - 30,776 (= 27,358 in docs/RESULTS.md) to 27,000.
   reviewWereFineAlready: 27_000,
   kills: 1_000,
   doubleRuns: 0,
   missedRuns: 0,
   lostBookings: 0,
-  latePolicy: 4_925,
+  latePolicy: 4_979,
 } as const
 
 const REPO_URL = 'https://github.com/vtalla-hq/rebase-time'

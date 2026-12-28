@@ -215,3 +215,45 @@ The worker polls every 500 ms, which is most of the delay from due to run.
   percentile went from -9 to 9 ms with the coarse claim and from -1 to 17 ms with the row-level one.
 - Five pairs on a shared computer. The size of the gap would differ on another machine, with another batch size or load.
 - The single coarse run above added 112 ms, less than any of these five. It ran on older code, at another time.
+
+## Kills during a live migration (row-1000)
+
+- Command: `bash chaos/chaos.sh run --label row-1000 --claim row-level --kills 1000 --kills-per-chunk 20 --rows 8000 --batch 1 --chunks 1`
+- Settings: `rows=8000 seed=1000 claim=row-level migrator=on broken=none batch=1 load=20 window-ms=1500 kafka-session-ms=6000 kills-per-chunk=20 from=2025c target=2026f`
+- Date: 2026-12-28 01:40 EST
+- Code: 5489b94
+- Machine: AMD Ryzen 7 5800X 8-Core Processor, 16 threads, 7.7 GB for Linux, Linux 6.18.58.1-microsoft-standard-WSL2, shared with other work
+- Claim strategy: row-level (locks only the payments being run or moved)
+
+Verdict: **no double, missed or unfinished payments**. 1000 kills in 66 chunk(s) (migrator 578, scheduler 422), 1000 of them while a migration was active or payments were due.
+
+| Payments | |
+|---|---|
+| Seeded | 528000 |
+| Booked during the run | 100358 |
+| Double runs | 0 |
+| Missed runs | 0 |
+| Bookings confirmed, then lost | 0 |
+| Ran at the right time | 592204 |
+| Ran at the wrong time | 31175 |
+| Held or skipped by late policy | 4979 |
+
+Repair choices on the same rows:
+
+| | Rebase | One-line shift | Shift with cutoff | Recompute saved local times | No fix |
+|---|---|---|---|---|---|
+| Stale rows | 128477 | 128477 | 128477 | 128477 | 128477 |
+| Correct repairs | 97367 | 124744 | 87242 | 31781 | 0 |
+| Wrong repairs | 67 | 174685 | 1001 | 730 | 0 |
+| of those, rows that were right before | 67 | 174685 | 1001 | 730 | 0 |
+| Sent to review | 58134 | 0 | 0 | 0 | 0 |
+| of those, stale | 30776 | 0 | 0 | 0 | 0 |
+| Stale, left alone | 334 | 3733 | 41235 | 96696 | 128477 |
+| Wrong time if nobody acts further | 31177 | 178418 | 42236 | 97426 | 128477 |
+
+Overtaken by a run before the move: 202. Ran before the scan: 470.
+
+Baselines ran as real SQL on the seeded rows and were rolled back, so they have no kill or double-run figures. All data is synthetic, with an invented mix: see seed/README.md.
+
+The run was stopped once from outside, by a time limit, after chunk 51. The harness starts an interrupted chunk over, so
+nothing from an unfinished chunk is counted or checked.

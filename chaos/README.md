@@ -13,14 +13,14 @@ The script takes `/tmp/heavy.lock` itself. **Don't wrap it in `flock /tmp/heavy.
 ## The 1,000-kill run
 
 ```
-bash chaos/chaos.sh run --label coarse-1000 --kills 1000 --kills-per-chunk 20 --rows 8000 --batch 1 --chunks 100
+bash chaos/chaos.sh run --label row-1000 --claim row-level --kills 1000 --kills-per-chunk 20 --rows 8000 --batch 1 --chunks 100
 ```
 
-The run in `docs/RESULTS.md` took 65 chunks and 2 h 15 min on 27 December 2026, waits for the lock included (2 h 8 min without them). It used `--chunks 1` in a loop, so other work could take the lock in between.
+The latest run in `docs/RESULTS.md` took 66 chunks and about two and a half hours in the night of 27 December 2026. The earlier one, `coarse-1000`, tested the whole-table lock in the same way. Both used `--chunks 1` in a loop, so other work could take the lock in between.
 
 Each finished chunk is saved in `data/chaos/<label>/`. Stop at any time and give the same command again: it carries on with the next chunk, and an interrupted chunk starts over. `--chunks 1` does one chunk per call. Changing a setting under an existing label is refused. After a code change use a new label, because the harness does not notice that by itself.
 
-At the last kill it appends one section to `docs/RESULTS.md` with the command, machine, date, commit and claim strategy. `--claim row-level` picks the other claim; give it a new label.
+At the last kill it appends one section to `docs/RESULTS.md` with the command, machine, date, commit and claim strategy. Without `--claim row-level` the harness uses the whole-table lock; give each claim its own label.
 
 ## One chunk
 

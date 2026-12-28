@@ -21,9 +21,9 @@ that does it for ordinary PostgreSQL payment rows where the original meaning may
 `docs/PRIOR_ART.md:18`
 
 **4. Why not one SQL statement that shifts everything by an hour?**
-It also moves rows that were already right. On 520,000 synthetic rows it made 172,062 good ones wrong. A version with a cutoff
-date made 990 wrong, and this service 65. The price is 57,232 rows sent to a person.
-`docs/RESULTS.md:145`, `rules/src/main/java/io/github/vtallahq/rebase/rules/Baselines.java:32`
+It also moves rows that were already right. On 528,000 synthetic rows it made 174,685 good ones wrong. A version with a cutoff
+date made 1,001 wrong, and this service 67. The price is 58,134 rows sent to a person.
+`docs/RESULTS.md:247`, `rules/src/main/java/io/github/vtallahq/rebase/rules/Baselines.java:32`
 
 ## Deciding what a row meant
 
@@ -98,7 +98,7 @@ version is still the one it left behind.
 A harness starts the real services, kills them at random moments, and compares every payment with an answer key the migrator can't
 read. Over 1,000 kills there were no double, missed or lost payments. To check the harness itself I ran two workers that are wrong on purpose: it caught one paying twice and one skipping.
 It doesn't kill PostgreSQL or Kafka.
-`chaos/README.md:35`, `docs/RESULTS.md:126`, `docs/RESULTS.md:43`
+`chaos/README.md:35`, `docs/RESULTS.md:228`, `docs/RESULTS.md:43`
 
 **19. What breaks first under load?**
 Probably the publisher: one at a time copies events to Kafka, and the outbox table is never cleaned up. `rebase_outbox_pending`

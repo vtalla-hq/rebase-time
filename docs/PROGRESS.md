@@ -17,14 +17,10 @@ For whoever continues this work. Rules: `~/portfolio/MASTER2.md`.
 - Fresh clone of `a1ad313`, 2026-12-27: `./mvnw verify` passes (319 tests; 3 skipped, all for the old whole-table claim), and
   `npm ci && npm run check` in `console/` passes (35 tests). Later commits only change documents and front page numbers.
 - History scan, 2026-12-27: no secrets, personal data or licensed data in any commit; one author, the noreply address.
-
-## In progress
-- Speed is done and in `docs/RESULTS.md`. Kills are running (WSL, log `~/rebase-chaos/row-1000.log`):
-  `bash chaos/chaos.sh run --label row-1000 --claim row-level --kills 1000 --kills-per-chunk 20 --rows 8000 --batch 1 --chunks 1`
-  in a loop. It resumes from `data/chaos/row-1000/` and writes its section to `docs/RESULTS.md` at the last kill.
-  An earlier set of 4 pairs, before the review's fixes, is in `bench-pairs.md`; it isn't published.
+- Speed of both claims: "Speed of the two claims, side by side" in `docs/RESULTS.md`.
+- 1,000 kills with the row-level claim, finished 2026-12-28 01:40 EST: 0 double runs, 0 missed runs, 0 lost bookings. Totals
+  recomputed from the 66 raw chunks and equal. README, DEFEND 4 and 18, the front page and `chaos/README.md` use this run.
 
 ## Next
-- When the kills finish: README's kill line and table, DEFEND 4 and 18, `RESULTS` in `console/src/screens/FrontPage.tsx` and the
-  sentence there, all from the row-1000 section.
-- P1: fresh clone, CI, live page, final report. The page's GitHub links work once the repo is public.
+- The coordinator makes the repo public. The front page's GitHub links work once that is done.
+- Known limits: see "Limits and what's not done" in the README.

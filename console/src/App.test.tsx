@@ -329,8 +329,8 @@ it('shows the front page at #/ in demo mode and opens the console at #/migration
   render(<App demo={{ ...demo, front: FrontPage }} />)
   expect(screen.getByRole('heading', { level: 1, name: /9:00 payment due in Vancouver.*10:00/ })).toBeVisible()
   const evidence = screen.getByRole('table', { name: /Comparison of Rebase/ })
-  expect(evidence).toHaveTextContent('172,062')
-  expect(evidence).toHaveTextContent('57,232')
+  expect(evidence).toHaveTextContent('174,685')
+  expect(evidence).toHaveTextContent('58,134')
   expect(screen.queryByText('Demo data.')).toBeNull()
 
   window.location.hash = '#/migrations'

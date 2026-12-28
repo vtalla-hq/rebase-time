@@ -15,16 +15,16 @@ services run on your own computer. All payments here are synthetic.
 
 The services were killed at **1,000 random moments** during live migrations: **0 double runs, 0 missed runs, 0 lost bookings**.
 
-The same 520,000 synthetic payments, 126,483 of them stored at the wrong time:
+The same 528,000 synthetic payments, 128,477 of them stored at the wrong time:
 
 | | Rebase | One-line SQL shift | SQL shift with a cutoff date |
 |---|---|---|---|
-| Repaired correctly | 95,879 (76%) | 122,808 (97%) | 85,930 (68%) |
-| **Good payments made wrong** | **65** | **172,062** | **990** |
-| Sent to a person | 57,232 | 0 | 0 |
-| Still at the wrong time if nobody acts | 30,669 | 175,737 | 41,543 |
+| Repaired correctly | 97,367 (76%) | 124,744 (97%) | 87,242 (68%) |
+| **Good payments made wrong** | **67** | **174,685** | **1,001** |
+| Sent to a person | 58,134 | 0 | 0 |
+| Still at the wrong time if nobody acts | 31,177 | 178,418 | 42,236 |
 
-- **The trade-off:** Rebase asks a person when it isn't sure. 27,000 of the 57,232 payments it sent to review were fine as they were.
+- **The trade-off:** Rebase asks a person when it isn't sure. 27,000 of the 58,134 payments it sent to review were fine as they were.
 - **Its lead over SQL with a cutoff is real but modest.** The mix of payments is invented, and another mix would give other numbers.
 - **Cost while it runs:** payments started 31 ms later than usual, against 278 ms with a lock on the whole table (95th
   percentile, median of five runs each). It moved about 500 payments per second either way.
@@ -71,7 +71,7 @@ Cal.com's real schema, filled with made-up rows.
 - If something else holds one payment for a long time, the migrator keeps retrying the batch that contains it.
 - Not tested: killing PostgreSQL or Kafka, two copies of a service, or crashes during an undo.
 - A booking made after the migration ends, by software that still has old rules, needs another migration.
-- The points behind each decision were set by judgement, not learned from data. The 65 wrong repairs haven't been traced.
+- The points behind each decision were set by judgement, not learned from data. The 67 wrong repairs haven't been traced.
 - The [AWS files](infra/README.md) have never been applied. Never use the `dev` profile in public: it gives a token to anyone.
 
 ## Tests

@@ -20,7 +20,7 @@ const demoHtml = {
       .replace('<title>Rebase</title>', '<title>Rebase: repair scheduled payments after clock-rule changes</title>')
       .replace(
         'Operator console for moving payments stored under old clock rules.',
-        'Repairs future payments saved under old time zone rules while the system keeps running. Interactive demo and 520,000-payment results.',
+        'Repairs future payments saved under old time zone rules while the system keeps running. Interactive demo and 528,000-payment results.',
       )
   },
 }
