@@ -12,9 +12,7 @@ public class ClaimConfiguration {
   PaymentClaim paymentClaim(JdbcClient jdbc, @Value("${rebase.claim:coarse}") String kind) {
     return switch (kind) {
       case "coarse" -> new CoarseAdvisoryLockClaim(jdbc);
-      case "row-level" ->
-          throw new UnsupportedOperationException(
-              "rebase.claim=row-level is not written yet: see docs/OWNER_TASK.md");
+      case "row-level" -> new RowLevelPaymentClaim(jdbc);
       default -> throw new IllegalArgumentException("Unknown rebase.claim: " + kind);
     };
   }

@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
@@ -431,8 +432,11 @@ class MigrationFlowTest {
     assertThat(rig.dueAt(ran)).isEqualTo(next);
   }
 
+  /** The coarse claim stops the worker, not the API, so a cancellation can still slip in. */
   @Test
   void aCancellationBetweenTheClaimAndTheWriteWins() {
+    rig.close();
+    rig = new Rig(db, clock, "coarse");
     UUID payment = rig.utcZone();
     UUID undone = rig.utcZone();
     UUID id = rig.scanned();
@@ -447,6 +451,28 @@ class MigrationFlowTest {
     cancelAfterClaim(undone);
     assertRefused(HttpStatus.CONFLICT, () -> rig.service.revertRow(id, undone, "x", OPERATOR));
     assertThat(rig.payment(undone)).contains("CANCELLED");
+  }
+
+  @Test
+  void theRowLevelClaimMakesACancellationWaitForTheMove() throws Exception {
+    UUID payment = rig.utcZone();
+    UUID id = rig.scanned();
+    List<CompletableFuture<Integer>> cancelling = new ArrayList<>();
+    rig.afterClaim =
+        outcomes -> {
+          rig.afterClaim = o -> o;
+          var cancel = CompletableFuture.supplyAsync(() -> cancel(payment));
+          assertThatThrownBy(() -> cancel.get(300, TimeUnit.MILLISECONDS))
+              .isInstanceOf(TimeoutException.class);
+          cancelling.add(cancel);
+          return outcomes;
+        };
+
+    assertThat(rig.start(id, 100).status()).isEqualTo(Status.COMPLETED);
+
+    assertThat(cancelling.getFirst().get(10, TimeUnit.SECONDS)).isEqualTo(1);
+    assertThat(rig.dueAt(payment)).isEqualTo(NEW_NINE);
+    assertThat(rig.payment(payment)).contains("CANCELLED");
   }
 
   @Test
@@ -766,15 +792,16 @@ class MigrationFlowTest {
     rig.afterClaim =
         outcomes -> {
           rig.afterClaim = o -> o;
-          CompletableFuture.runAsync(
-                  () ->
-                      rig.jdbc
-                          .sql("UPDATE payment SET status = 'CANCELLED' WHERE id = ?")
-                          .param(payment)
-                          .update())
-              .join();
+          CompletableFuture.runAsync(() -> cancel(payment)).join();
           return outcomes;
         };
+  }
+
+  private int cancel(UUID payment) {
+    return rig.jdbc
+        .sql("UPDATE payment SET status = 'CANCELLED' WHERE id = ?")
+        .param(payment)
+        .update();
   }
 
   private UUID paymentInBucket(int from, int to) {

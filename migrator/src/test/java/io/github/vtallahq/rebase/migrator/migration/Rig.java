@@ -71,10 +71,15 @@ final class Rig implements AutoCloseable {
   static class Transactions {}
 
   Rig(HikariDataSource db, MutableClock clock) {
+    this(db, clock, "row-level");
+  }
+
+  Rig(HikariDataSource db, MutableClock clock, String claim) {
     this.clock = clock;
     context = new AnnotationConfigApplicationContext();
     TestPropertyValues.of(
             "rebase.app-version=migrator-test",
+            "rebase.claim=" + claim,
             "rebase.worker.enabled=true",
             "rebase.worker.batch-size=7",
             "rebase.migrator.lease=30s",

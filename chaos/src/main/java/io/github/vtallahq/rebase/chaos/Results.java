@@ -135,7 +135,7 @@ final class Results {
                 ? "none (broken worker)"
                 : o.text("claim").equals("coarse")
                     ? "coarse baseline (one lock for the whole table)"
-                    : "owner's " + o.text("claim"))
+                    : o.text("claim") + " (locks only the payments being run or moved)")
         .append("\n");
   }
 
