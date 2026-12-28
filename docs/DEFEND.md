@@ -23,7 +23,7 @@ that does it for ordinary PostgreSQL payment rows where the original meaning may
 **4. Why not one SQL statement that shifts everything by an hour?**
 It also moves rows that were already right. On 520,000 synthetic rows it made 172,062 good ones wrong. A version with a cutoff
 date made 990 wrong, and this service 65. The price is 57,232 rows sent to a person.
-`docs/RESULTS.md:144`, `rules/src/main/java/io/github/vtallahq/rebase/rules/Baselines.java:32`
+`docs/RESULTS.md:145`, `rules/src/main/java/io/github/vtallahq/rebase/rules/Baselines.java:32`
 
 ## Deciding what a row meant
 
@@ -75,17 +75,17 @@ the payment, and a separate step copies it to Kafka. The cost is a short delay.
 **14. How do you stop a payment being run and moved at the same moment?**
 Both sides lock the payment's row, inside the transaction that changes it, and skip rows that are already locked. If the worker
 has it, the migrator tries again later. If the migrator has it, the worker finds it at its new time on the next poll.
-`scheduler/src/main/java/io/github/vtallahq/rebase/scheduler/claim/RowLevelPaymentClaim.java:27`, `docs/OWNER_TASK.md:6`
+`scheduler/src/main/java/io/github/vtallahq/rebase/scheduler/claim/RowLevelPaymentClaim.java:30`, `docs/OWNER_TASK.md:6`
 
 **15. A skipped row and a deleted row both look missing. How do you tell them apart?**
 A second look, without a lock. The version only ever goes up. If it's still the planned one, somebody holds the row: try again
 later. If it's different, or the row is gone, the plan is out of date and the payment is never moved.
-`scheduler/src/main/java/io/github/vtallahq/rebase/scheduler/claim/RowLevelPaymentClaim.java:58`
+`scheduler/src/main/java/io/github/vtallahq/rebase/scheduler/claim/RowLevelPaymentClaim.java:61`
 
 **16. The migrator dies halfway. What needs cleaning up?**
 Nothing. Its lease on a batch runs out and another process takes over. Moved rows are checked again. The lease never blocks the
 worker, because a dead repair tool must not cause a missed payment.
-`docs/decisions/0004-migration-lease-and-payment-claim.md:8`, `migrator/src/main/java/io/github/vtallahq/rebase/migrator/migration/RowMover.java:206`
+`docs/decisions/0004-migration-lease-and-payment-claim.md:8`, `migrator/src/main/java/io/github/vtallahq/rebase/migrator/migration/RowMover.java:208`
 
 **17. Can you undo a migration?**
 Yes, for rows that haven't run or changed since. Every update raises the row's version number, and undo only touches rows whose
@@ -98,13 +98,13 @@ version is still the one it left behind.
 A harness starts the real services, kills them at random moments, and compares every payment with an answer key the migrator can't
 read. Over 1,000 kills there were no double, missed or lost payments. To check the harness itself I ran two workers that are wrong on purpose: it caught one paying twice and one skipping.
 It doesn't kill PostgreSQL or Kafka.
-`chaos/README.md:35`, `docs/RESULTS.md:125`, `docs/RESULTS.md:42`
+`chaos/README.md:35`, `docs/RESULTS.md:126`, `docs/RESULTS.md:43`
 
 **19. What breaks first under load?**
-The single lock: while a batch moves, workers wait. In one run that added 112 ms to the start of a payment, at the 95th
-percentile. After that, one publisher at a time copies events, and the outbox table is
-never cleaned up. `rebase_worker_claim_seconds` shows the first problem, `rebase_outbox_pending` the second.
-`docs/CONTRACT.md:305`
+Probably the publisher: one at a time copies events to Kafka, and the outbox table is never cleaned up. `rebase_outbox_pending`
+shows it. I haven't pushed it that far. It used to be the lock on the whole table, which made payments start 278 ms later during a
+move. Locking only the rows being moved brought that to 31 ms (95th percentile, median of five runs each).
+`scheduler/src/main/java/io/github/vtallahq/rebase/scheduler/outbox/OutboxPublisher.java:76`, `docs/RESULTS.md:182`
 
 **20. Did AI write this, and what would you do differently?**
 Say it plainly: Claude Code agents wrote nearly all of it, the claim and the tests included. I set the goal and the limits, and I

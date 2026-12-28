@@ -12,14 +12,13 @@ For whoever continues this work. Rules: `~/portfolio/MASTER2.md`.
 - History scan, 2026-12-27: no secrets, personal data or licensed data in any commit; one author, the noreply address.
 
 ## In progress
-- Speed and kills, on code `b49ed6f` or later (WSL, `~/rebase-chaos/`): 5 alternating pairs of
-  `chaos.sh bench --rows 20000 --batch 100 --load 50` into `bench-pairs2.md`, then
+- Speed is done and in `docs/RESULTS.md`. Kills are running (WSL, log `~/rebase-chaos/row-1000.log`):
   `bash chaos/chaos.sh run --label row-1000 --claim row-level --kills 1000 --kills-per-chunk 20 --rows 8000 --batch 1 --chunks 1`
   in a loop. It resumes from `data/chaos/row-1000/` and writes its section to `docs/RESULTS.md` at the last kill.
   An earlier set of 4 pairs, before the review's fixes, is in `bench-pairs.md`; it isn't published.
-- Second look at the fixes (new Opus agent), the site review is done (Opus) and its fixes are in `console/`, uncommitted
-  until the browser tests can run without disturbing the benchmark: `npm run check`, `npm run e2e`.
+- Second look at the fixes (new Opus agent).
 
 ## Next
-- Put the final numbers in RESULTS, README, DEFEND (18, 19) and the front page's `RESULTS` constant.
-- P1: README is updated except the numbers that wait for the runs (uncommitted). Then a fresh clone.
+- When the kills finish: README's kill line and table, DEFEND 4 and 18, `RESULTS` in `console/src/screens/FrontPage.tsx` and the
+  sentence there, all from the row-1000 section.
+- P1: fresh clone, CI, live page, final report. The page's GitHub links work once the repo is public.

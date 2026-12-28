@@ -1,6 +1,7 @@
 # Results
 
-Every section was written by the harness in `chaos/`, never by hand. Newest last.
+The harness in `chaos/` wrote every section but one. The comparison of the two claims puts ten of its runs in one
+table. Newest last.
 
 ## Kills of the scheduler alone (scheduler-only)
 
@@ -177,3 +178,40 @@ One run, no kills. The moves finished; reviews were left open.
 | Booking requests measured | 1000 | 612 | |
 
 The worker polls every 500 ms, which is most of the delay from due to run.
+
+## Speed of the two claims, side by side
+
+- Command, ten times, with `coarse` and `row-level` as `<claim>`:
+  `bash chaos/chaos.sh bench --label <claim> --claim <claim> --rows 20000 --batch 100 --load 50`
+- Date: 2026-12-27, 22:36 to 22:54 EST
+- Code: 05f2e5b
+- Machine: AMD Ryzen 7 5800X 8-Core Processor, 16 threads, 7.7 GB for Linux, shared with other work
+- Order: five pairs, and the claim that goes first alternates. Each run moved 3651 rows and finished, without kills.
+
+**Extra delay before a payment starts while a migration runs**, at the 95th percentile, in ms:
+
+| Pair | Whole-table lock (coarse) | Row-level | Quiet to migrating, coarse | Quiet to migrating, row-level |
+|---|---|---|---|---|
+| 1 | 537 | 92 | 509 to 1046 | 508 to 600 |
+| 2 | 174 | 28 | 501 to 675 | 538 to 566 |
+| 3 | 258 | 7 | 513 to 771 | 513 to 520 |
+| 4 | 278 | 34 | 497 to 775 | 500 to 534 |
+| 5 | 322 | 31 | 482 to 804 | 500 to 531 |
+| **Median** | **278** | **31** | | |
+
+**Rows moved per second:**
+
+| Pair | Whole-table lock (coarse) | Row-level |
+|---|---|---|
+| 1 | 458 | 470 |
+| 2 | 412 | 358 |
+| 3 | 543 | 512 |
+| 4 | 511 | 578 |
+| 5 | 464 | 542 |
+| **Median** | **464** | **512** |
+
+- The row-level claim added less delay in all five pairs.
+- Moving speed shows no clear difference: each claim won some pairs. Booking requests don't either: the change at the 95th
+  percentile went from -9 to 9 ms with the coarse claim and from -1 to 17 ms with the row-level one.
+- Five pairs on a shared computer. The size of the gap would differ on another machine, with another batch size or load.
+- The single coarse run above added 112 ms, less than any of these five. It ran on older code, at another time.

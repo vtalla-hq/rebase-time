@@ -26,8 +26,8 @@ The same 520,000 synthetic payments, 126,483 of them stored at the wrong time:
 
 - **The trade-off:** Rebase asks a person when it isn't sure. 27,000 of the 57,232 payments it sent to review were fine as they were.
 - **Its lead over SQL with a cutoff is real but modest.** The mix of payments is invented, and another mix would give other numbers.
-- **Speed, one run:** 588 payments moved per second. At the 95th percentile, booking requests took 1 ms longer and payments
-  started 112 ms later than usual. An earlier run showed a longer delay, so don't lean on that figure.
+- **Cost while it runs:** payments started 31 ms later than usual, against 278 ms with a lock on the whole table (95th
+  percentile, median of five runs each). It moved about 500 payments per second either way.
 
 Commands, machine and dates: [docs/RESULTS.md](docs/RESULTS.md).
 
@@ -60,6 +60,7 @@ bookings --> scheduler --> PostgreSQL <-- migrator <-- console
 1. **Find:** compare the old and new time zone releases for every zone. No country is hard-coded.
 2. **Decide:** work out which local time each customer meant. If two answers are close, a person decides.
 3. **Move:** dry run, 1% trial, then the rest. Each move, its log entry and its event are saved together, so a crash loses nothing.
+   A move locks only the payments in its batch, so the others [keep running](docs/OWNER_TASK.md).
 4. **Undo:** any payment that hasn't run or changed since can be put back.
 
 The migrator can also [scan another PostgreSQL database](docs/SCANNER_TRIAL.md) read-only and list suspect times. It was tried on
@@ -67,7 +68,7 @@ Cal.com's real schema, filled with made-up rows.
 
 ## Limits and what's not done
 
-- Workers wait while a batch moves, because one lock covers the whole table. A row-level version is [still to be written](docs/OWNER_TASK.md).
+- If something else holds one payment for a long time, the migrator keeps retrying the batch that contains it.
 - Not tested: killing PostgreSQL or Kafka, two copies of a service, or crashes during an undo.
 - A booking made after the migration ends, by software that still has old rules, needs another migration.
 - The points behind each decision were set by judgement, not learned from data. The 65 wrong repairs haven't been traced.
@@ -78,9 +79,15 @@ Cal.com's real schema, filled with made-up rows.
 `./mvnw verify` (Java 21 and Docker) and `npm run check --prefix console`. The kill test is in [chaos/](chaos/README.md). It was also
 run against two workers broken on purpose, and it caught both.
 
+## How this was made
+
+Claude Code agents wrote nearly all of the code, tests and docs, working from the owner's brief. A new agent then tried to
+break the hardest part, the lock between running and moving a payment. It found two bugs, which are fixed and tested. The
+numbers above come from commands anyone can run again.
+
 ## More
 
-[Questions about the code](docs/DEFEND.md) · [decisions](docs/decisions/) · [contract](docs/CONTRACT.md) ·
+[How the claim works](docs/OWNER_TASK.md) · [questions about the code](docs/DEFEND.md) · [decisions](docs/decisions/) · [contract](docs/CONTRACT.md) ·
 [prior art](docs/PRIOR_ART.md)
 
 Built with Java, Spring Boot, Maven, PostgreSQL, Flyway, Apache Kafka, GraphQL, Testcontainers, OpenTelemetry, Prometheus,
