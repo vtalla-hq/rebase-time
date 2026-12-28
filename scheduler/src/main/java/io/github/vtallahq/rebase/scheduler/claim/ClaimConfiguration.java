@@ -9,7 +9,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Configuration
 public class ClaimConfiguration {
   @Bean
-  PaymentClaim paymentClaim(JdbcClient jdbc, @Value("${rebase.claim:coarse}") String kind) {
+  PaymentClaim paymentClaim(JdbcClient jdbc, @Value("${rebase.claim:row-level}") String kind) {
     return switch (kind) {
       case "coarse" -> new CoarseAdvisoryLockClaim(jdbc);
       case "row-level" -> new RowLevelPaymentClaim(jdbc);

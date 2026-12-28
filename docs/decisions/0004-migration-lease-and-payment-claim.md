@@ -10,5 +10,6 @@ the lease ran out. A repair tool must not cause the missed payment it came to pr
 
 **Rejected: stop the worker for the whole migration.** Simple, but then nothing is live about it.
 
-**For now** the shipped claim is one lock for the table, held for one batch. It is correct and slow. The row-level
-version is the project owner's task: `docs/OWNER_TASK.md`.
+**Which lock.** `RowLevelPaymentClaim` locks the rows of one batch and skips rows that are already locked, so neither
+side waits for the other. The first version, one lock for the whole table, is kept as `coarse`: it is what the row-level
+claim is measured against. How it works: `docs/OWNER_TASK.md`.

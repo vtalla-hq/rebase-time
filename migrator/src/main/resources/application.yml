@@ -38,7 +38,7 @@ management:
 rebase:
   app-version: ${REBASE_APP_VERSION:migrator-0.1.0}
   clock-offset: ${REBASE_CLOCK_OFFSET:PT0S}
-  claim: ${REBASE_CLAIM:coarse}
+  claim: ${REBASE_CLAIM:row-level}
   jwt-secret: ${REBASE_JWT_SECRET:}
   migrator:
     enabled: true

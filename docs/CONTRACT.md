@@ -12,7 +12,6 @@ All customers, payments and money are synthetic.
 |---|---|---|
 | `rules/**` | rules worker | Pure library, no Spring, no database |
 | `scheduler/**` | lead | Schema, booking, worker, outbox, ledger, `PaymentClaim` |
-| `scheduler/.../claim/RowLevelPaymentClaim.java` and its line in `ClaimConfiguration` | project owner | See `OWNER_TASK.md`. Nobody else writes it |
 | `migrator/**` | migrator worker | Spring Boot service on port 8081: scan, move, verify, undo, audit, GraphQL. May add its own service to `docker-compose.yml` |
 | `seed/**` | seed worker | Command-line generator and answer key |
 | `chaos/**` | proof worker | Kill runs, load, comparison with the answer key |
@@ -120,11 +119,12 @@ time. Both calls need an open READ COMMITTED transaction, and claims end with it
   `CLAIMED` (move it now, in this transaction), `BUSY` (try again later), `CHANGED` (it ran, was
   cancelled or was edited: never move it).
 
-`rebase.claim` picks the implementation: `coarse` (default) or `row-level` (project owner's task; fails
-at startup until written). Every process on one database must use the same value.
+`rebase.claim` picks the implementation: `row-level` (default) or `coarse`, the baseline it is measured
+against. Every process on one database must use the same value: neither sees the other's claims in full.
 
 The migrator must also write `UPDATE payment ... WHERE id = ? AND row_version = ?` and treat 0 rows as
-`CHANGED`. The coarse claim does not stop API cancellations.
+`CHANGED`. The coarse claim does not stop API cancellations. Under the row-level one a cancellation waits
+for the move, or makes the row `BUSY`.
 
 ## 5. Migration state machines
 
@@ -294,7 +294,7 @@ Under the `dev` Spring profile, `POST /api/v1/dev/token` gives a token to anyone
 | `REBASE_DB_URL`, `REBASE_DB_USER`, `REBASE_DB_PASSWORD` | localhost, `rebase`, empty | |
 | `REBASE_KAFKA` | `localhost:9094` | |
 | `REBASE_JWT_SECRET` | none, required | |
-| `REBASE_CLAIM` | `coarse` | section 4 |
+| `REBASE_CLAIM` | `row-level` | section 4 |
 | `REBASE_CLOCK_OFFSET` | `PT0S` | added to the clock (`P10D` works), so a run can reach January 2027 today. Same value in every process |
 | `REBASE_APP_VERSION` | `scheduler-0.1.0` | stored in `writer_app_version` |
 | `MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT` | unset | OTLP HTTP traces URL (`http://host:4318/v1/traces`); unset means no export. An empty value stops the app |
