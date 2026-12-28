@@ -171,6 +171,25 @@ public abstract class PaymentClaimContractTest {
   }
 
   @Test
+  void twoMoversNeverHoldTheSamePayment() throws Exception {
+    UUID id = payment(now);
+    Held<Map<UUID, MoveOutcome>> first = hold(() -> claim.claimForMove(List.of(plan(id))));
+    assertThat(first.result()).containsEntry(id, MoveOutcome.CLAIMED);
+
+    Future<Map<UUID, MoveOutcome>> second =
+        async(() -> inTx(() -> claim.claimForMove(List.of(plan(id)))));
+
+    Map<UUID, MoveOutcome> early = resultWithin(second, 500);
+    if (early != null) {
+      assertThat(early).containsEntry(id, MoveOutcome.BUSY);
+    }
+    first.finish(() -> setDue(id, now.plusSeconds(3600)));
+    if (early == null) {
+      assertThat(second.get(10, TimeUnit.SECONDS)).containsEntry(id, MoveOutcome.CHANGED);
+    }
+  }
+
+  @Test
   void aCrashedHolderReleasesItsClaim() throws Exception {
     UUID id = payment(now);
     hold(() -> claim.claimForMove(List.of(plan(id)))).crash();

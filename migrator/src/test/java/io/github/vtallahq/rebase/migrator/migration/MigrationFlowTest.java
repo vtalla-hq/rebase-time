@@ -454,25 +454,57 @@ class MigrationFlowTest {
   }
 
   @Test
-  void theRowLevelClaimMakesACancellationWaitForTheMove() throws Exception {
-    UUID payment = rig.utcZone();
+  void theRowLevelClaimMakesACancellationWaitForTheMoveOrTheUndo() throws Exception {
+    UUID moved = rig.utcZone();
+    UUID undone = rig.utcZone();
     UUID id = rig.scanned();
-    List<CompletableFuture<Integer>> cancelling = new ArrayList<>();
-    rig.afterClaim =
-        outcomes -> {
-          rig.afterClaim = o -> o;
-          var cancel = CompletableFuture.supplyAsync(() -> cancel(payment));
-          assertThatThrownBy(() -> cancel.get(300, TimeUnit.MILLISECONDS))
-              .isInstanceOf(TimeoutException.class);
-          cancelling.add(cancel);
-          return outcomes;
-        };
-
+    var cancelMoved = cancelWhileClaimed(moved);
     assertThat(rig.start(id, 100).status()).isEqualTo(Status.COMPLETED);
+    assertThat(cancelMoved.get(10, TimeUnit.SECONDS)).isEqualTo(1);
+    assertThat(rig.dueAt(moved)).isEqualTo(NEW_NINE);
+    assertThat(rig.payment(moved)).contains("CANCELLED");
 
-    assertThat(cancelling.getFirst().get(10, TimeUnit.SECONDS)).isEqualTo(1);
-    assertThat(rig.dueAt(payment)).isEqualTo(NEW_NINE);
-    assertThat(rig.payment(payment)).contains("CANCELLED");
+    var cancelUndone = cancelWhileClaimed(undone);
+    rig.service.revertRow(id, undone, "x", OPERATOR);
+    assertThat(cancelUndone.get(10, TimeUnit.SECONDS)).isEqualTo(1);
+    assertThat(rig.dueAt(undone)).isEqualTo(OLD_NINE);
+    assertThat(rig.payment(undone)).contains("CANCELLED");
+  }
+
+  @Test
+  void aRowCanBeUndoneWhileTheNextMigrationScansIt() {
+    UUID payment = rig.utcZone();
+    UUID first = rig.scanned();
+    assertThat(rig.start(first, 100).status()).isEqualTo(Status.COMPLETED);
+    clock.advance(Duration.ofSeconds(1));
+    List<RowState> undone = new ArrayList<>();
+    rig.hook =
+        point -> {
+          if (point == CrashPoint.SCAN_PAGE_WRITTEN && undone.isEmpty()) {
+            undone.add(
+                CompletableFuture.supplyAsync(
+                        () -> rig.service.revertRow(first, payment, "x", OPERATOR).state())
+                    .join());
+          }
+        };
+    rig.scanned();
+
+    assertThat(undone).containsExactly(RowState.REVERTED);
+  }
+
+  @Test
+  void aLeaseTakesOneBatchEvenFromASmallTable() {
+    for (int i = 0; i < 12; i++) {
+      rig.utcZone();
+    }
+    UUID id = rig.scanned();
+    rig.service.start(id, 100, OPERATOR);
+    rig.killAt(CrashPoint.LEASE_COMMITTED);
+
+    assertThatThrownBy(rig.engine::runOnce).isInstanceOf(Rig.Killed.class);
+
+    assertThat(rig.store.counts(List.of(id)).get(id))
+        .isEqualTo(Map.of(RowState.CLAIMED, 4, RowState.PLANNED, 8));
   }
 
   @Test
@@ -795,6 +827,21 @@ class MigrationFlowTest {
           CompletableFuture.runAsync(() -> cancel(payment)).join();
           return outcomes;
         };
+  }
+
+  /** Tries to cancel between the next claim and its write, and checks that it has to wait. */
+  private CompletableFuture<Integer> cancelWhileClaimed(UUID payment) {
+    var answer = new CompletableFuture<Integer>();
+    rig.afterClaim =
+        outcomes -> {
+          rig.afterClaim = o -> o;
+          var cancel = CompletableFuture.supplyAsync(() -> cancel(payment));
+          assertThatThrownBy(() -> cancel.get(300, TimeUnit.MILLISECONDS))
+              .isInstanceOf(TimeoutException.class);
+          cancel.thenAccept(answer::complete);
+          return outcomes;
+        };
+    return answer;
   }
 
   private int cancel(UUID payment) {

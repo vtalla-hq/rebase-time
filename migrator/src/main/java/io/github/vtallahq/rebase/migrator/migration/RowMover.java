@@ -92,17 +92,19 @@ class RowMover {
                 return List.<UUID>of();
               }
               Instant now = clock.instant();
+              // ARRAY makes the subquery run once. As IN (SELECT ...), PostgreSQL may run it again
+              // for every row of a small table, and each run takes another batch.
               List<UUID> ids =
                   jdbc.sql(
                           """
                           UPDATE migration_row SET state = 'CLAIMED', claimed_by = :owner,
                               claim_expires_at = :expires
-                          WHERE migration_id = :migration AND payment_id IN (
+                          WHERE migration_id = :migration AND payment_id = ANY (ARRAY(
                               SELECT payment_id FROM migration_row
                               WHERE migration_id = :migration AND bucket < :percent
                                 AND (state = 'PLANNED'
                                      OR (state = 'CLAIMED' AND claim_expires_at <= :now))
-                              ORDER BY payment_id LIMIT :limit FOR UPDATE SKIP LOCKED)
+                              ORDER BY payment_id LIMIT :limit FOR UPDATE SKIP LOCKED))
                           RETURNING payment_id
                           """)
                       .param("owner", owner)
