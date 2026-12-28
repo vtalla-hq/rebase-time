@@ -18,6 +18,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -186,6 +187,10 @@ class MigrationScanner {
         payments.findAll(ids).stream()
             // The worker may have run one between the two reads.
             .filter(p -> p.status() == PaymentStatus.SCHEDULED && p.dueAt().isAfter(now))
+            // Two processes may insert the same page. One order, PostgreSQL's own, so that they
+            // cannot
+            // deadlock. Java compares UUIDs differently.
+            .sorted(Comparator.comparing(p -> p.id().toString()))
             .toList();
     Map<UUID, String> regions = regionsOf(page);
     SqlParameterSource[] rows =

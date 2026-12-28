@@ -25,6 +25,8 @@ import org.springframework.transaction.support.TransactionOperations;
 public class MigrationService {
   public record Policy(String paymentType, LateAction policy) {}
 
+  private static final long UNDO_LOCK_KEY = 0x554e_444fL; // "UNDO"
+
   private final MigrationStore store;
   private final RowReverter reverter;
   private final AuditLog audit;
@@ -54,6 +56,8 @@ public class MigrationService {
     } catch (IllegalArgumentException e) {
       throw problem(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
     }
+    // Waits for undos of single rows, so that the scan sees what they did.
+    jdbc.sql("SELECT pg_advisory_xact_lock(:key)").param("key", UNDO_LOCK_KEY).query(rs -> {});
     UUID id = UUID.randomUUID();
     try {
       jdbc.sql(
@@ -225,8 +229,29 @@ public class MigrationService {
     return row(id, paymentId);
   }
 
+  /**
+   * Refused while another migration is active. That one may already have decided this payment, and
+   * would then complete without noticing that the old, wrong time is back.
+   */
+  @Transactional
   public MigrationRow revertRow(UUID id, UUID paymentId, String reason, String actor) {
     row(id, paymentId);
+    jdbc.sql("SELECT pg_advisory_xact_lock_shared(:key)")
+        .param("key", UNDO_LOCK_KEY)
+        .query(rs -> {});
+    boolean anotherIsActive =
+        jdbc.sql(
+                """
+                SELECT EXISTS (SELECT 1 FROM migration WHERE id <> :id
+                    AND status NOT IN ('COMPLETED', 'CANCELLED', 'REVERTED'))
+                """)
+            .param("id", id)
+            .query(Boolean.class)
+            .single();
+    if (anotherIsActive) {
+      throw problem(
+          HttpStatus.CONFLICT, "Another migration is active. Finish or drop it, then undo this");
+    }
     return switch (reverter.undoOne(id, paymentId, actor, reason)) {
       case MoveOutcome.CLAIMED -> row(id, paymentId);
       case MoveOutcome.BUSY ->

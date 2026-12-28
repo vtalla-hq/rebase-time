@@ -168,7 +168,8 @@ order, always.
 
 **Reversible** is a condition, not a state: state is `MOVED` or `VERIFIED`, and
 `payment.row_version = migration_row.moved_row_version`. Any run, cancel or edit bumps the version, so
-it stops being reversible. Undo calls `claimForMove` with `moved_row_version` and restores the `old_*`
+it stops being reversible. Undoing one row is refused while another migration is active, because that one may
+already have decided the payment. Undo calls `claimForMove` with `moved_row_version` and restores the `old_*`
 columns.
 
 **Verified** means `due_at` equals `proposed_due_at` and `row_version` equals `moved_row_version`, or

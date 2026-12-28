@@ -807,7 +807,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Undo one row (operator). 409 if it is no longer reversible */
+        /** Undo one row (operator). 409 if it is no longer reversible, or while another migration is active */
         post: {
             parameters: {
                 query?: never;

@@ -77,9 +77,9 @@ public class PaymentRepository {
         .optional();
   }
 
-  /** Locks the row until the surrounding transaction ends. */
+  /** Locks the row until the surrounding transaction ends. NO KEY: a scan must not hold it up. */
   public Optional<Payment> findForUpdate(UUID id) {
-    return jdbc.sql("SELECT * FROM payment WHERE id = :id FOR UPDATE")
+    return jdbc.sql("SELECT * FROM payment WHERE id = :id FOR NO KEY UPDATE")
         .param("id", id)
         .query(PaymentRepository::map)
         .optional();

@@ -81,9 +81,10 @@ run against two workers broken on purpose, and it caught both.
 
 ## How this was made
 
-Claude Code agents wrote nearly all of the code, tests and docs, working from the owner's brief. A new agent then tried to
-break the hardest part, the lock between running and moving a payment. It found two bugs, which are fixed and tested. The
-numbers above come from commands anyone can run again.
+Claude Code agents wrote nearly all of the code, tests and docs, working from the owner's brief. Two new agents then tried
+to break the hardest part, the lock between running and moving a payment. They found no way to run and move one payment at
+once, but they did find five other bugs. Those are fixed, each with a test. The numbers above come from commands anyone can
+run again.
 
 ## More
 

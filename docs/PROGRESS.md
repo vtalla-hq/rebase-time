@@ -8,6 +8,9 @@ For whoever continues this work. Rules: `~/portfolio/MASTER2.md`.
 - B1 review 1 (new Opus agent): no way found to run and move one payment at once. Fixed in `4babab4`: an undo refused while
   another migration scans, and a lease that ignored the batch size on small tables. Both have a test that failed before.
   Left as a known limit: a payment held for long stalls the batch that contains it, under both claims.
+- B1 review 2 (another new Opus agent): both fixes hold. Fixed since: a migration could complete over a payment that was undone
+  behind its back, an API cancel waited for a scan page, two scans could deadlock, two contract tests were timing sensitive.
+  Each fix was removed on purpose and its test failed. The contract now has 14 tests.
 - Front page in `console/` (Neon), checked by the head.
 - History scan, 2026-12-27: no secrets, personal data or licensed data in any commit; one author, the noreply address.
 
@@ -16,7 +19,7 @@ For whoever continues this work. Rules: `~/portfolio/MASTER2.md`.
   `bash chaos/chaos.sh run --label row-1000 --claim row-level --kills 1000 --kills-per-chunk 20 --rows 8000 --batch 1 --chunks 1`
   in a loop. It resumes from `data/chaos/row-1000/` and writes its section to `docs/RESULTS.md` at the last kill.
   An earlier set of 4 pairs, before the review's fixes, is in `bench-pairs.md`; it isn't published.
-- Second look at the fixes (new Opus agent).
+- Third and last look, at the fixes from review 2 (Neon).
 
 ## Next
 - When the kills finish: README's kill line and table, DEFEND 4 and 18, `RESULTS` in `console/src/screens/FrontPage.tsx` and the

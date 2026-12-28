@@ -13,6 +13,7 @@ import io.github.vtallahq.rebase.migrator.migration.Migration.Status;
 import io.github.vtallahq.rebase.rules.Outcome;
 import io.github.vtallahq.rebase.scheduler.api.ApiException;
 import io.github.vtallahq.rebase.scheduler.claim.MoveOutcome;
+import io.github.vtallahq.rebase.scheduler.payment.PaymentRepository;
 import io.github.vtallahq.rebase.scheduler.support.RebaseContainers;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,6 +35,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Timeout(value = 120, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class MigrationFlowTest {
@@ -472,24 +475,83 @@ class MigrationFlowTest {
   }
 
   @Test
-  void aRowCanBeUndoneWhileTheNextMigrationScansIt() {
+  void aRowCannotBeUndoneBehindTheBackOfAnotherMigration() {
     UUID payment = rig.utcZone();
     UUID first = rig.scanned();
     assertThat(rig.start(first, 100).status()).isEqualTo(Status.COMPLETED);
     clock.advance(Duration.ofSeconds(1));
-    List<RowState> undone = new ArrayList<>();
+    UUID second = rig.scanned();
+
+    assertRefused(HttpStatus.CONFLICT, () -> rig.service.revertRow(first, payment, "x", OPERATOR));
+
+    assertThat(rig.start(second, 100).status()).isEqualTo(Status.COMPLETED);
+    assertThat(rig.dueAt(payment)).isEqualTo(NEW_NINE);
+    rig.service.revertRow(first, payment, "x", OPERATOR);
+    assertThat(rig.dueAt(payment)).isEqualTo(OLD_NINE);
+  }
+
+  @Test
+  void aNewMigrationWaitsForAnUndoAndSeesIt() throws Exception {
+    UUID payment = rig.utcZone();
+    UUID first = rig.scanned();
+    assertThat(rig.start(first, 100).status()).isEqualTo(Status.COMPLETED);
+    clock.advance(Duration.ofSeconds(1));
+    List<CompletableFuture<UUID>> second = new ArrayList<>();
     rig.hook =
         point -> {
-          if (point == CrashPoint.SCAN_PAGE_WRITTEN && undone.isEmpty()) {
-            undone.add(
+          if (point == CrashPoint.UNDO_PAYMENT_UPDATED) {
+            var scan = CompletableFuture.supplyAsync(rig::scanned);
+            assertThatThrownBy(() -> scan.get(300, TimeUnit.MILLISECONDS))
+                .isInstanceOf(TimeoutException.class);
+            second.add(scan);
+          }
+        };
+    rig.service.revertRow(first, payment, "x", OPERATOR);
+
+    UUID id = second.getFirst().get(10, TimeUnit.SECONDS);
+    assertThat(rig.start(id, 100).status()).isEqualTo(Status.COMPLETED);
+    assertThat(rig.dueAt(payment)).isEqualTo(NEW_NINE);
+  }
+
+  @Test
+  void aCancellationDoesNotWaitForAScan() {
+    UUID payment = rig.utcZone();
+    var payments = new PaymentRepository(rig.jdbc, clock, "test");
+    var tx = new TransactionTemplate(new JdbcTransactionManager(db));
+    List<Boolean> locked = new ArrayList<>();
+    rig.hook =
+        point -> {
+          if (point == CrashPoint.SCAN_PAGE_WRITTEN && locked.isEmpty()) {
+            locked.add(
                 CompletableFuture.supplyAsync(
-                        () -> rig.service.revertRow(first, payment, "x", OPERATOR).state())
+                        () -> tx.execute(s -> payments.findForUpdate(payment).isPresent()))
+                    .orTimeout(5, TimeUnit.SECONDS)
                     .join());
           }
         };
     rig.scanned();
 
-    assertThat(undone).containsExactly(RowState.REVERTED);
+    assertThat(locked).containsExactly(true);
+  }
+
+  /** The worker can change the order of due_at between two processes' reads of one page. */
+  @Test
+  void aScanWritesItsRowsInPaymentOrder() {
+    UUID a = rig.utcZone();
+    UUID b = rig.utcZone();
+    UUID last = a.toString().compareTo(b.toString()) > 0 ? a : b;
+    rig.jdbc
+        .sql("UPDATE payment SET due_at = due_at - interval '1 hour' WHERE id = ?")
+        .param(last)
+        .update();
+    rig.scanned();
+
+    assertThat(
+            rig.jdbc
+                .sql("SELECT payment_id FROM migration_row ORDER BY ctid")
+                .query(UUID.class)
+                .list())
+        .containsExactly(last.equals(a) ? b : a, last);
   }
 
   @Test

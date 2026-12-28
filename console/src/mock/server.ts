@@ -189,6 +189,7 @@ export function createMockServer(options: { size?: number; delayMs?: number } = 
       const reason = text(body, 'reason', 500)
       if (rowVerb === 'revert') {
         if (!r.row.reversible) throw new Refusal(409, 'This row can no longer be undone')
+        if (migrations.some((x) => x !== s && !['COMPLETED', 'CANCELLED', 'REVERTED'].includes(x.m.status))) throw new Refusal(409, 'Another migration is active. Finish or drop it, then undo this')
         undo(s, r, actor, reason)
         return [200, r.row]
       }

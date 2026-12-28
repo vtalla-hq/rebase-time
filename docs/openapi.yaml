@@ -278,7 +278,7 @@ paths:
     parameters: [{$ref: '#/components/parameters/Id'}, {$ref: '#/components/parameters/PaymentId'}]
     post:
       tags: [migrator]
-      summary: Undo one row (operator). 409 if it is no longer reversible
+      summary: Undo one row (operator). 409 if it is no longer reversible, or while another migration is active
       requestBody: {$ref: '#/components/requestBodies/Reason'}
       responses:
         '200': {description: REVERTED, content: {application/json: {schema: {$ref: '#/components/schemas/MigrationRow'}}}}

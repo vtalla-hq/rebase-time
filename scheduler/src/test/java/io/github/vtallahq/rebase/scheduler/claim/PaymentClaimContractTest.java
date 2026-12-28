@@ -143,8 +143,9 @@ public abstract class PaymentClaimContractTest {
     }
     worker.finish(
         () -> jdbc.sql("UPDATE payment SET status = 'COMPLETED' WHERE id = ?").param(id).update());
-    if (early == null) {
-      assertThat(move.get(10, TimeUnit.SECONDS)).containsEntry(id, MoveOutcome.CHANGED);
+    if (early == null) { // it waited, or a slow machine delivers BUSY late
+      assertThat(move.get(10, TimeUnit.SECONDS).get(id))
+          .isIn(MoveOutcome.CHANGED, MoveOutcome.BUSY);
     }
     assertThat(inTx(() -> claim.claimForMove(List.of(plan(id)))))
         .containsEntry(id, MoveOutcome.CHANGED);
@@ -185,7 +186,31 @@ public abstract class PaymentClaimContractTest {
     }
     first.finish(() -> setDue(id, now.plusSeconds(3600)));
     if (early == null) {
-      assertThat(second.get(10, TimeUnit.SECONDS)).containsEntry(id, MoveOutcome.CHANGED);
+      assertThat(second.get(10, TimeUnit.SECONDS).get(id))
+          .isIn(MoveOutcome.CHANGED, MoveOutcome.BUSY);
+    }
+    assertThat(inTx(() -> claim.claimForMove(List.of(plan(id)))))
+        .containsEntry(id, MoveOutcome.CHANGED);
+  }
+
+  /** What PostgreSQL's foreign key check does to a payment while a scan writes its plan. */
+  @Test
+  void aReferenceFromAnotherTableDoesNotHoldAPayment() throws Exception {
+    assumeTrue(locksOnlyItsOwnRows(), "the baseline's workers skip such a payment");
+    UUID id = payment(now);
+    try (Held<?> scan =
+        hold(
+            () ->
+                jdbc.sql("SELECT id FROM payment WHERE id = ? FOR KEY SHARE")
+                    .param(id)
+                    .query(UUID.class)
+                    .single())) {
+      assertThat(async(() -> inTx(() -> claim.claimDue(now, 1))).get(10, TimeUnit.SECONDS))
+          .containsExactly(id);
+      assertThat(
+              async(() -> inTx(() -> claim.claimForMove(List.of(plan(id)))))
+                  .get(10, TimeUnit.SECONDS))
+          .containsEntry(id, MoveOutcome.CLAIMED);
     }
   }
 

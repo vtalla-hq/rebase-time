@@ -73,15 +73,16 @@ at its new time.
   stay claimed and nobody would pay it. PostgreSQL drops a dead connection's locks by itself.
 - **Why check `row_version` when the row is locked?** The lock protects from now on. The version says
   whether something happened between the plan and the lock.
-- **Can two migrators deadlock?** Not here. A deadlock needs both sides to wait, and `SKIP LOCKED` never
-  waits.
+- **Can two migrators deadlock here?** Not in the claim. A deadlock needs both sides to wait, and
+  `SKIP LOCKED` never waits. Two scans could, because an insert does wait, so a scan writes its rows in one
+  fixed order.
 - **What did it replace?** `CoarseAdvisoryLockClaim`, one lock for the whole table. It is correct, and it
   makes a payment in Halifax wait because someone is moving one in Vancouver. The two are compared in
   [RESULTS.md](RESULTS.md).
 
 - **Why `NO KEY`?** Saving a plan row that refers to a payment puts a light lock on that payment. Plain
-  `FOR UPDATE` clashes with it, so undoing one payment failed while the next migration was scanning. A review
-  found that; `aRowCanBeUndoneWhileTheNextMigrationScansIt` guards it.
+  `FOR UPDATE` clashes with it and would call a free payment busy. A review found that;
+  `aReferenceFromAnotherTableDoesNotHoldAPayment` guards it.
 - **What can still go wrong?** If something else holds one payment for a long time, the migrator keeps asking
   for the batch that contains it. With a batch size of 1, everything behind it waits.
 
@@ -91,8 +92,8 @@ at its new time.
 ./mvnw -pl scheduler -am test -Dtest=RowLevelPaymentClaimTest -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
-All 13 tests in `PaymentClaimContractTest` run. The old claim skips two, the ones that check that unrelated
-payments keep flowing. Each change below was made on purpose on 2026-12-27, and this is what failed:
+All 14 tests in `PaymentClaimContractTest` run. The old claim skips three, the ones that check that other
+work keeps flowing. Each change below was made on purpose on 2026-12-27, and this is what failed:
 
 | Change to the class | Tests that fail |
 |---|---|
@@ -100,6 +101,7 @@ payments keep flowing. Each change below was made on purpose on 2026-12-27, and 
 | `claimDue` doesn't lock | 6, among them the race |
 | the version isn't compared | 3, among them the race |
 | `claimForMove` waits instead of skipping | `runningOnePaymentDoesNotStopMovingAnother` |
+| plain `FOR UPDATE` in both | `aReferenceFromAnotherTableDoesNotHoldAPayment` |
 | `claimForMove` takes a shared lock | `twoMoversNeverHoldTheSamePayment` |
 | skipped always means `CHANGED` | 3 |
 | skipped always means `BUSY` | `aMoveIsRefusedWhenThePaymentChangedSinceThePlan` |
