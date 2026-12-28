@@ -16,6 +16,9 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['phone', 390, 844]
     }
     const rows = page.getByRole('table', { name: 'Payments' })
     await page.goto(url)
+    await page.locator('.front-ruler.is-moved').waitFor()
+    await shot('front', true)
+    await page.goto(`${url}/#/migrations`)
     await page.locator('.migrations').waitFor()
     await shot('migrations')
     await page.getByRole('link', { name: /Prairies/ }).click()

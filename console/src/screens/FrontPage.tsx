@@ -319,7 +319,7 @@ export function FrontPage({ themePicker }: { themePicker: ReactNode }) {
           </div>
 
           <p className="note front-tradeoff">
-            Rebase asks a person when it isn’t sure. It sent {fmt(RESULTS.sentToReview.rebase)} payments to review, and{' '}
+            Rebase asks a person when it isn’t sure. It sent {fmt(RESULTS.sentToReview.rebase)} payments to review, and about{' '}
             {fmt(RESULTS.reviewWereFineAlready)} of those were fine already.
           </p>
         </section>
@@ -333,10 +333,6 @@ export function FrontPage({ themePicker }: { themePicker: ReactNode }) {
           <table className="front-panel front-kill-table">
             <caption className="sr">Kill test results across {fmt(RESULTS.kills)} random service kills</caption>
             <tbody>
-              <tr>
-                <th scope="row">Random kills during live moves</th>
-                <td className="num">{fmt(RESULTS.kills)}</td>
-              </tr>
               <tr>
                 <th scope="row">Double runs</th>
                 <td className="num">{fmt(RESULTS.doubleRuns)}</td>
