@@ -3,10 +3,15 @@ import { expect, test, type Page } from '@playwright/test'
 
 const payments = (page: Page) => page.getByRole('table', { name: 'Payments' })
 
-test.beforeEach(async ({ page, baseURL }) => {
+async function blockExternal(page: Page, baseURL: string) {
   // Fonts, scripts and data all come from this origin.
-  await page.route('**/*', (route) => (route.request().url().startsWith(baseURL!) ? route.continue() : Promise.reject(new Error(route.request().url()))))
-  await page.goto('/')
+  await page.route('**/*', (route) => (route.request().url().startsWith(baseURL) ? route.continue() : Promise.reject(new Error(route.request().url()))))
+}
+
+test.describe('console', () => {
+test.beforeEach(async ({ page, baseURL }) => {
+  await blockExternal(page, baseURL!)
+  await page.goto('/#/migrations')
 })
 
 test('dry run, trial, pause, finish, undo', async ({ page }) => {
@@ -172,3 +177,60 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await check('dialog')
   })
 }
+})
+
+test.describe('front page', () => {
+  test.beforeEach(async ({ page, baseURL }) => {
+    await blockExternal(page, baseURL!)
+  })
+
+  test('shows the problem, passes axe in light and dark, has no overflow or console errors, and opens the console', async ({ page }) => {
+    const errors: string[] = []
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(msg.text())
+    })
+    page.on('pageerror', (err) => errors.push(err.message))
+
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 1, name: /9:00 payment in Vancouver.*10:00/ })).toBeVisible()
+    await expect(page.locator('.front-ruler[data-state="moved"]')).toBeVisible({ timeout: 2000 })
+    await expect(page.locator('.front-callout-new')).toHaveCSS('opacity', '1', { timeout: 2000 })
+
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      const found = await new AxeBuilder({ page }).analyze()
+      expect(found.violations.map((v) => `${colorScheme}: ${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+    }
+
+    for (const width of [360, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      const spare = await page.evaluate(() => document.documentElement.clientWidth - document.documentElement.scrollWidth)
+      expect(spare, `width ${width}`).toBeGreaterThanOrEqual(0)
+    }
+
+    await page.locator('main').getByRole('link', { name: 'Open the console' }).first().click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Migrations' })).toBeVisible()
+    await expect(page.getByRole('link', { name: /Prairies/ })).toBeVisible()
+    expect(errors).toEqual([])
+  })
+
+  test('with reduced motion the payment is at its right time at once', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/')
+
+    const ruler = page.locator('.front-ruler')
+    await expect(ruler).toHaveAttribute('data-state', 'moved')
+
+    const mark = await page.getByTestId('payment-mark').boundingBox()
+    const track = await page.locator('.front-track').boundingBox()
+    expect(mark).not.toBeNull()
+    expect(track).not.toBeNull()
+    // 09:00 sits at 37.5% along the 06:00-14:00 track; 10:00 sits at 50%.
+    const markCenter = mark!.x + mark!.width / 2
+    const expectedRight = track!.x + track!.width * 0.375
+    expect(Math.abs(markCenter - expectedRight)).toBeLessThan(3)
+
+    const duration = await page.locator('.front-mover').evaluate((el) => getComputedStyle(el).transitionDuration)
+    expect(duration).toBe('0s')
+  })
+})

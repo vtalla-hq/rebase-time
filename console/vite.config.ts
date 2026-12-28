@@ -13,8 +13,20 @@ const proxy = {
   '/api/v1': SCHEDULER,
 }
 
+const demoHtml = {
+  name: 'demo-html',
+  transformIndexHtml(html: string) {
+    return html
+      .replace('<title>Rebase</title>', '<title>Rebase: repair scheduled payments after clock-rule changes</title>')
+      .replace(
+        'Operator console for moving payments stored under old clock rules.',
+        'Repairs future payments saved under old time zone rules while the system keeps running. Interactive demo and 520,000-payment results.',
+      )
+  },
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+  plugins: mode === 'demo' ? [react(), demoHtml] : [react()],
   // A constant, so an ordinary build contains no demo code at all.
   define: { __DEMO__: JSON.stringify(mode === 'demo' || mode === 'test') },
   server: { proxy },

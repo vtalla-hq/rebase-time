@@ -9,8 +9,11 @@ document.documentElement.dataset.theme = localStorage.getItem('rebase.theme') ??
 
 async function loadDemo(): Promise<Demo | undefined> {
   if (!__DEMO__) return undefined
-  const { createMockServer, demoSubject, demoToken } = await import('./mock/server')
-  return { fetch: createMockServer({ delayMs: 120 }), token: demoToken, subject: demoSubject }
+  const [{ createMockServer, demoSubject, demoToken }, { FrontPage }] = await Promise.all([
+    import('./mock/server'),
+    import('./screens/FrontPage'),
+  ])
+  return { fetch: createMockServer({ delayMs: 120 }), token: demoToken, subject: demoSubject, front: FrontPage }
 }
 
 const demo = await loadDemo()

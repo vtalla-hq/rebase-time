@@ -5,6 +5,7 @@ import { App, type Demo } from './App'
 import { createApi, type Fetch, unwrap } from './api/client'
 import { readToken } from './api/session'
 import { createMockServer, demoSubject, demoToken } from './mock/server'
+import { FrontPage } from './screens/FrontPage'
 
 let requests: Request[]
 let server: Fetch
@@ -322,4 +323,18 @@ it('has a server that refuses an auditor’s writes, not only a screen that hide
   const auditor = createApi({ fetch: server, token: demoToken('auditor') })
   const call = unwrap(auditor.POST('/api/v1/migrations/{id}/start', { params: { path: { id: m.id } }, body: { percent: 1 } }))
   await expect(call).rejects.toMatchObject({ status: 403 })
+})
+
+it('shows the front page at #/ in demo mode and opens the console at #/migrations', async () => {
+  render(<App demo={{ ...demo, front: FrontPage }} />)
+  expect(screen.getByRole('heading', { level: 1, name: /9:00 payment in Vancouver.*10:00/ })).toBeVisible()
+  const evidence = screen.getByRole('table', { name: /Comparison of Rebase/ })
+  expect(evidence).toHaveTextContent('172,062')
+  expect(evidence).toHaveTextContent('57,232')
+  expect(screen.queryByText('Demo data.')).toBeNull()
+
+  window.location.hash = '#/migrations'
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
+  expect(await screen.findByText('Demo data.')).toBeVisible()
+  expect(await screen.findByRole('row', { name: /Prairies, NWT and BC/ })).toBeVisible()
 })

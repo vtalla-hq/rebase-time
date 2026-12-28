@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import { ApiError, createApi, type Fetch } from './api/client'
 import { isActive, useMigrations } from './api/queries'
 import { readToken, SessionContext, useSession, type Role, type Session } from './api/session'
@@ -69,7 +69,17 @@ function ThemePicker() {
   )
 }
 
-function Shell({ demo, onRole, onSignOut }: { demo: boolean; onRole: (role: Role) => void; onSignOut: () => void }) {
+function Shell({
+  demo,
+  hasFront,
+  onRole,
+  onSignOut,
+}: {
+  demo: boolean
+  hasFront: boolean
+  onRole: (role: Role) => void
+  onSignOut: () => void
+}) {
   const { subject, role } = useSession()
   return (
     <>
@@ -83,7 +93,7 @@ function Shell({ demo, onRole, onSignOut }: { demo: boolean; onRole: (role: Role
         </p>
       )}
       <div className="top">
-        <a href={href('/migrations')} className="brand">
+        <a href={href(hasFront ? '/' : '/migrations')} className="brand">
           Rebase
         </a>
         <Nav />
@@ -119,11 +129,13 @@ export interface Demo {
   fetch: Fetch
   token: (role: Role) => string
   subject: (role: Role) => string
+  front?: ComponentType<{ themePicker: ReactNode }>
 }
 
 const TOKEN_KEY = 'rebase.token'
 
 export function App({ demo }: { demo?: Demo }) {
+  const { parts } = useRoute()
   const [token, setToken] = useState(() => (demo ? null : sessionStorage.getItem(TOKEN_KEY)))
   const [demoRole, setDemoRole] = useState<Role>('operator')
   const [notice, setNotice] = useState('')
@@ -154,6 +166,11 @@ export function App({ demo }: { demo?: Demo }) {
     [session],
   )
 
+  if (demo?.front && parts.length === 0) {
+    const Front = demo.front
+    return <Front themePicker={<ThemePicker />} />
+  }
+
   if (!session) {
     return (
       <SignIn
@@ -169,7 +186,7 @@ export function App({ demo }: { demo?: Demo }) {
   return (
     <SessionContext value={session}>
       <QueryClientProvider client={client}>
-        <Shell demo={!!demo} onRole={setDemoRole} onSignOut={() => signOut()} />
+        <Shell demo={!!demo} hasFront={!!demo?.front} onRole={setDemoRole} onSignOut={() => signOut()} />
       </QueryClientProvider>
     </SessionContext>
   )
