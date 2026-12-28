@@ -16,7 +16,10 @@ For whoever continues this work. Rules: `~/portfolio/MASTER2.md`.
 - Front page in `console/` (Neon), checked by the head and reviewed by an Opus agent that had not seen it; its points are fixed.
 - Fresh clone of `a1ad313`, 2026-12-27: `./mvnw verify` passes (319 tests; 3 skipped, all for the old whole-table claim), and
   `npm ci && npm run check` in `console/` passes (35 tests). Later commits only change documents and front page numbers.
-- History scan, 2026-12-27: no secrets, personal data or licensed data in any commit; one author, the noreply address.
+- History scan, repeated 2026-12-28 over all 57 commits up to `528e4d8`: no secrets, personal data or licensed data; one author,
+  the noreply address.
+- Checked again on `528e4d8`, 2026-12-28: all Java tests, `npm run check` (35), `npm run e2e` (20), CI and Security. The live page
+  has the new numbers, no sideways scroll at 360, 390, 768 and 1440, and no console errors.
 - Speed of both claims: "Speed of the two claims, side by side" in `docs/RESULTS.md`.
 - 1,000 kills with the row-level claim, finished 2026-12-28 01:40 EST: 0 double runs, 0 missed runs, 0 lost bookings. Totals
   recomputed from the 66 raw chunks and equal. README, DEFEND 4 and 18, the front page and `chaos/README.md` use this run.
