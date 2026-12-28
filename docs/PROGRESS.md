@@ -17,8 +17,9 @@ For whoever continues this work. Rules: `~/portfolio/MASTER2.md`.
   `bash chaos/chaos.sh run --label row-1000 --claim row-level --kills 1000 --kills-per-chunk 20 --rows 8000 --batch 1 --chunks 1`
   in a loop. It resumes from `data/chaos/row-1000/` and writes its section to `docs/RESULTS.md` at the last kill.
   An earlier set of 4 pairs, before the review's fixes, is in `bench-pairs.md`; it isn't published.
-- Second look at the fixes (new Opus agent), second review of the site.
+- Second look at the fixes (new Opus agent), the site review is done (Opus) and its fixes are in `console/`, uncommitted
+  until the browser tests can run without disturbing the benchmark: `npm run check`, `npm run e2e`.
 
 ## Next
 - Put the final numbers in RESULTS, README, DEFEND (18, 19) and the front page's `RESULTS` constant.
-- P1: README with "How this was made", fresh clone.
+- P1: README is updated except the numbers that wait for the runs (uncommitted). Then a fresh clone.

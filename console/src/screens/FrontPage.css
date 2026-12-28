@@ -513,6 +513,10 @@
   .front-callout-new {
     transition: none;
   }
+
+  .front-replay {
+    display: none;
+  }
 }
 
 @media (forced-colors: active) {

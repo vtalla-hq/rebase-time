@@ -232,7 +232,7 @@ dialog form { display: grid; gap: 0.875rem; }
   .has-detail .list { display: none; }
 }
 
-@media (max-width: 46rem) {
+@media (max-width: 61rem) {
   main { padding: 1rem 0.875rem; }
   .demo { padding-inline: 0.875rem; }
   .top { padding: 0.5rem 0.875rem 0; gap: 0.25rem 1rem; }

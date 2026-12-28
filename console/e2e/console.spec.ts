@@ -153,8 +153,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const check = async (screen: string) => {
       const found = await new AxeBuilder({ page }).analyze()
       expect(found.violations.map((v) => `${screen}: ${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
-      const spare = await page.evaluate(() => document.documentElement.clientWidth - document.documentElement.scrollWidth)
-      expect(spare, screen).toBeGreaterThanOrEqual(0)
+      const usual = page.viewportSize()!
+      for (const width of [usual.width, 768, 990]) {
+        await page.setViewportSize({ width, height: usual.height })
+        const spare = await page.evaluate(() => document.documentElement.clientWidth - document.documentElement.scrollWidth)
+        expect(spare, `${screen} at ${width}`).toBeGreaterThanOrEqual(0)
+      }
+      await page.setViewportSize(usual)
     }
     await expect(page.getByRole('link', { name: /Prairies/ })).toBeVisible()
     await check('migrations')
@@ -192,7 +197,7 @@ test.describe('front page', () => {
     page.on('pageerror', (err) => errors.push(err.message))
 
     await page.goto('/')
-    await expect(page.getByRole('heading', { level: 1, name: /9:00 payment in Vancouver.*10:00/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /9:00 payment due in Vancouver.*10:00/ })).toBeVisible()
     await expect(page.locator('.front-ruler[data-state="moved"]')).toBeVisible({ timeout: 2000 })
     await expect(page.locator('.front-callout-new')).toHaveCSS('opacity', '1', { timeout: 2000 })
 
@@ -211,6 +216,8 @@ test.describe('front page', () => {
     await page.locator('main').getByRole('link', { name: 'Open the console' }).first().click()
     await expect(page.getByRole('heading', { level: 1, name: 'Migrations' })).toBeVisible()
     await expect(page.getByRole('link', { name: /Prairies/ })).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveTitle(/^Rebase: /)
     expect(errors).toEqual([])
   })
 
