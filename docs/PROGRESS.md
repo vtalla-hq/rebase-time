@@ -14,6 +14,8 @@ For whoever continues this work. Rules: `~/portfolio/MASTER2.md`.
 - Review 3 (Neon): no bug in those fixes. It recomputed the speed section from the raw runs and checked the documents. One wrong
   line reference and one test that caught its bug half the time are fixed.
 - Front page in `console/` (Neon), checked by the head and reviewed by an Opus agent that had not seen it; its points are fixed.
+- Fresh clone of `a1ad313`, 2026-12-27: `./mvnw verify` passes (319 tests; 3 skipped, all for the old whole-table claim), and
+  `npm ci && npm run check` in `console/` passes (35 tests). Later commits only change documents and front page numbers.
 - History scan, 2026-12-27: no secrets, personal data or licensed data in any commit; one author, the noreply address.
 
 ## In progress
