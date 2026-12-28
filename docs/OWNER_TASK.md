@@ -29,11 +29,11 @@ charge looks legal. Tuesday's payment left on Monday.
 
 ```sql
 SELECT id FROM payment WHERE status = 'SCHEDULED' AND due_at <= :now
-ORDER BY due_at, id LIMIT :limit FOR UPDATE SKIP LOCKED
+ORDER BY due_at, id LIMIT :limit FOR NO KEY UPDATE SKIP LOCKED
 ```
 
-`FOR UPDATE` locks each row until the transaction ends. `SKIP LOCKED` passes over rows somebody else has
-locked. A payment that is being moved is skipped, and the next poll, half a second later, looks again.
+`FOR NO KEY UPDATE` locks each row until the transaction ends. `SKIP LOCKED` passes over rows somebody else
+has locked. A payment that is being moved is skipped, and the next poll, half a second later, looks again.
 
 What if a move commits just after this statement started? The statement still sees the old `due_at`. Before
 PostgreSQL locks a row that has changed since, it reads the newest version and checks the `WHERE` again. If
@@ -43,7 +43,7 @@ the payment is no longer due, it is left out.
 
 It is given payments and the `row_version` each had when the move was planned. It looks twice:
 
-1. **Lock what is free.** `SELECT id, row_version ... FOR UPDATE SKIP LOCKED`.
+1. **Lock what is free.** `SELECT id, row_version ... FOR NO KEY UPDATE SKIP LOCKED`.
 2. **Look again at what was skipped**, without locking.
 
 | First look | Second look | Answer |
@@ -79,23 +79,30 @@ at its new time.
   makes a payment in Halifax wait because someone is moving one in Vancouver. The two are compared in
   [RESULTS.md](RESULTS.md).
 
+- **Why `NO KEY`?** Saving a plan row that refers to a payment puts a light lock on that payment. Plain
+  `FOR UPDATE` clashes with it, so undoing one payment failed while the next migration was scanning. A review
+  found that; `aRowCanBeUndoneWhileTheNextMigrationScansIt` guards it.
+- **What can still go wrong?** If something else holds one payment for a long time, the migrator keeps asking
+  for the batch that contains it. With a batch size of 1, everything behind it waits.
+
 ## Check it, then break it
 
 ```
 ./mvnw -pl scheduler -am test -Dtest=RowLevelPaymentClaimTest -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
-All 12 tests in `PaymentClaimContractTest` run. The old claim skips two, the ones that check that unrelated
+All 13 tests in `PaymentClaimContractTest` run. The old claim skips two, the ones that check that unrelated
 payments keep flowing. Each change below was made on purpose on 2026-12-27, and this is what failed:
 
 | Change to the class | Tests that fail |
 |---|---|
-| `claimForMove` doesn't lock | 5, among them the race: "payments charged a second time" |
+| `claimForMove` doesn't lock | 6, among them the race: "payments charged a second time" |
 | `claimDue` doesn't lock | 6, among them the race |
 | the version isn't compared | 3, among them the race |
 | `claimForMove` waits instead of skipping | `runningOnePaymentDoesNotStopMovingAnother` |
-| skipped always means `CHANGED` | 2 |
+| `claimForMove` takes a shared lock | `twoMoversNeverHoldTheSamePayment` |
+| skipped always means `CHANGED` | 3 |
 | skipped always means `BUSY` | `aMoveIsRefusedWhenThePaymentChangedSinceThePlan` |
 
-Try the first one yourself: change `"FOR UPDATE SKIP LOCKED"` to `""` in `claimForMove`, run the tests, and
+Try the first one yourself: change `"FOR NO KEY UPDATE SKIP LOCKED"` to `""` in `claimForMove`, run the tests, and
 put it back.

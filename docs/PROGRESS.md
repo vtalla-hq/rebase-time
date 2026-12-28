@@ -3,17 +3,22 @@
 For whoever continues this work. Rules: `~/portfolio/MASTER2.md`.
 
 ## Done
-- B1 code (2026-12-27): `RowLevelPaymentClaim`, chosen with `rebase.claim=row-level`. All 12 contract tests run, none skipped.
-  The race test passed 50 times in a row. Six deliberately broken versions each failed at least one test.
+- B1 code: `RowLevelPaymentClaim`, the default since `89707da`. All 13 contract tests run, none skipped (one was added after
+  the review). The race test passed 50 times in a row, and seven deliberately broken versions each failed a test.
+- B1 review 1 (new Opus agent): no way found to run and move one payment at once. Fixed in `4babab4`: an undo refused while
+  another migration scans, and a lease that ignored the batch size on small tables. Both have a test that failed before.
+  Left as a known limit: a payment held for long stalls the batch that contains it, under both claims.
+- Front page in `console/` (Neon), checked by the head.
+- History scan, 2026-12-27: no secrets, personal data or licensed data in any commit; one author, the noreply address.
 
 ## In progress
-- B1 speed: 5 alternating pairs of `chaos.sh bench --rows 20000 --batch 100 --load 50`, coarse against row-level.
-- B1 review by a new Opus agent. Site by a Neon agent, in `console/` only.
+- Speed and kills, on code `b49ed6f` or later (WSL, `~/rebase-chaos/`): 5 alternating pairs of
+  `chaos.sh bench --rows 20000 --batch 100 --load 50` into `bench-pairs2.md`, then
+  `bash chaos/chaos.sh run --label row-1000 --claim row-level --kills 1000 --kills-per-chunk 20 --rows 8000 --batch 1 --chunks 1`
+  in a loop. It resumes from `data/chaos/row-1000/` and writes its section to `docs/RESULTS.md` at the last kill.
+  An earlier set of 4 pairs, before the review's fixes, is in `bench-pairs.md`; it isn't published.
+- Second look at the fixes (new Opus agent), second review of the site.
 
 ## Next
-- Make row-level the default if speed and review support it, then the 1,000-kill run:
-  `bash chaos/chaos.sh run --label row-1000 --claim row-level --kills 1000 --kills-per-chunk 20 --rows 8000 --batch 1 --chunks 1`
-  in a loop until it prints the verdict. It resumes from `data/chaos/row-1000/`.
-- P1: README, DEFEND, OWNER_TASK as a walkthrough, decision 0004, history scan, fresh clone.
-- Agents: B1 review = delegate "Rebase B1: adversarial review"; site = delegate "Rebase site: a front page". Bench log: WSL ~/rebase-chaos/bench-pairs.md
-- Uncommitted on purpose until the speed result: the switch of the default to row-level (ClaimConfiguration, both application.yml, docker-compose.yml, CONTRACT, decision 0004).
+- Put the final numbers in RESULTS, README, DEFEND (18, 19) and the front page's `RESULTS` constant.
+- P1: README with "How this was made", fresh clone.
