@@ -3,7 +3,7 @@
 For whoever continues this work. Rules: `~/portfolio/MASTER2.md`.
 
 ## Done
-- B1 code: `RowLevelPaymentClaim`, the default since `89707da`. All 13 contract tests run, none skipped (one was added after
+- B1 code: `RowLevelPaymentClaim`, the default since `89707da`. All contract tests run, none skipped (one was added after
   the review). The race test passed 50 times in a row, and seven deliberately broken versions each failed a test.
 - B1 review 1 (new Opus agent): no way found to run and move one payment at once. Fixed in `4babab4`: an undo refused while
   another migration scans, and a lease that ignored the batch size on small tables. Both have a test that failed before.
@@ -11,7 +11,9 @@ For whoever continues this work. Rules: `~/portfolio/MASTER2.md`.
 - B1 review 2 (another new Opus agent): both fixes hold. Fixed since: a migration could complete over a payment that was undone
   behind its back, an API cancel waited for a scan page, two scans could deadlock, two contract tests were timing sensitive.
   Each fix was removed on purpose and its test failed. The contract now has 14 tests.
-- Front page in `console/` (Neon), checked by the head.
+- Review 3 (Neon): no bug in those fixes. It recomputed the speed section from the raw runs and checked the documents. One wrong
+  line reference and one test that caught its bug half the time are fixed.
+- Front page in `console/` (Neon), checked by the head and reviewed by an Opus agent that had not seen it; its points are fixed.
 - History scan, 2026-12-27: no secrets, personal data or licensed data in any commit; one author, the noreply address.
 
 ## In progress
@@ -19,7 +21,6 @@ For whoever continues this work. Rules: `~/portfolio/MASTER2.md`.
   `bash chaos/chaos.sh run --label row-1000 --claim row-level --kills 1000 --kills-per-chunk 20 --rows 8000 --batch 1 --chunks 1`
   in a loop. It resumes from `data/chaos/row-1000/` and writes its section to `docs/RESULTS.md` at the last kill.
   An earlier set of 4 pairs, before the review's fixes, is in `bench-pairs.md`; it isn't published.
-- Third and last look, at the fixes from review 2 (Neon).
 
 ## Next
 - When the kills finish: README's kill line and table, DEFEND 4 and 18, `RESULTS` in `console/src/screens/FrontPage.tsx` and the

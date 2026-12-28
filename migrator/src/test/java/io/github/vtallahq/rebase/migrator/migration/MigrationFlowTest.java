@@ -537,13 +537,12 @@ class MigrationFlowTest {
   /** The worker can change the order of due_at between two processes' reads of one page. */
   @Test
   void aScanWritesItsRowsInPaymentOrder() {
-    UUID a = rig.utcZone();
-    UUID b = rig.utcZone();
-    UUID last = a.toString().compareTo(b.toString()) > 0 ? a : b;
-    rig.jdbc
-        .sql("UPDATE payment SET due_at = due_at - interval '1 hour' WHERE id = ?")
-        .param(last)
-        .update();
+    // PostgreSQL puts this first and Java puts it last: it compares the halves as signed numbers.
+    UUID first = UUID.fromString("00000000-0000-4000-8000-000000000001");
+    UUID last = UUID.fromString("ffffffff-0000-4000-8000-000000000001");
+    String renumber = "UPDATE payment SET id = ?, due_at = due_at + ?::interval WHERE id = ?";
+    rig.jdbc.sql(renumber).params(first, "1 hour", rig.utcZone()).update();
+    rig.jdbc.sql(renumber).params(last, "0", rig.utcZone()).update();
     rig.scanned();
 
     assertThat(
@@ -551,7 +550,7 @@ class MigrationFlowTest {
                 .sql("SELECT payment_id FROM migration_row ORDER BY ctid")
                 .query(UUID.class)
                 .list())
-        .containsExactly(last.equals(a) ? b : a, last);
+        .containsExactly(first, last);
   }
 
   @Test

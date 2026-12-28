@@ -85,7 +85,7 @@ later. If it's different, or the row is gone, the plan is out of date and the pa
 **16. The migrator dies halfway. What needs cleaning up?**
 Nothing. Its lease on a batch runs out and another process takes over. Moved rows are checked again. The lease never blocks the
 worker, because a dead repair tool must not cause a missed payment.
-`docs/decisions/0004-migration-lease-and-payment-claim.md:8`, `migrator/src/main/java/io/github/vtallahq/rebase/migrator/migration/RowMover.java:208`
+`docs/decisions/0004-migration-lease-and-payment-claim.md:8`, `migrator/src/main/java/io/github/vtallahq/rebase/migrator/migration/RowMover.java:86`
 
 **17. Can you undo a migration?**
 Yes, for rows that haven't run or changed since. Every update raises the row's version number, and undo only touches rows whose
