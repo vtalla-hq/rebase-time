@@ -1,14 +1,14 @@
 # Defend it: 20 questions about this code
 
 Practise aloud, with the file open at the line given. Line numbers were checked when this page was written; if the code
-moved, search for the function name. **You write** marks code that isn't there yet: answer it from your own version.
+moved, search for the function name.
 
 ## The idea
 
 **1. What does this do, in one sentence?**
 It repairs future payments that were saved under old time zone rules, while the system that runs them stays up, without
 running any payment twice or skipping one.
-`docs/CONTRACT.md:47`
+`docs/CONTRACT.md:48`
 
 **2. Why does a stored time go wrong at all?**
 "9:00 in Vancouver" was turned into UTC with the rules known that day. BC then changed its rules, so the saved UTC value is
@@ -72,15 +72,15 @@ the payment, and a separate step copies it to Kafka. The cost is a short delay.
 
 ## The worker and the migrator want the same row
 
-**14. How do you stop a payment being run and moved at the same moment?** *You write.*
-Explain your row-level claim and the race it closes. The one that ships today is a single lock for the whole table: workers
-share it, a migrator takes it alone. It is simple and correct, and it makes workers wait.
-`scheduler/src/main/java/io/github/vtallahq/rebase/scheduler/claim/CoarseAdvisoryLockClaim.java:46`, `docs/OWNER_TASK.md:3`
+**14. How do you stop a payment being run and moved at the same moment?**
+Both sides lock the payment's row, inside the transaction that changes it, and skip rows that are already locked. If the worker
+has it, the migrator tries again later. If the migrator has it, the worker finds it at its new time on the next poll.
+`scheduler/src/main/java/io/github/vtallahq/rebase/scheduler/claim/RowLevelPaymentClaim.java:27`, `docs/OWNER_TASK.md:6`
 
-**15. Why does the worker take the lock in one statement and read in another?**
-At this isolation level each statement sees the data as it was when that statement began. If the read were part of the lock
-statement, it could see the row from before the wait.
-`scheduler/src/main/java/io/github/vtallahq/rebase/scheduler/claim/CoarseAdvisoryLockClaim.java:30`
+**15. A skipped row and a deleted row both look missing. How do you tell them apart?**
+A second look, without a lock. The version only ever goes up. If it's still the planned one, somebody holds the row: try again
+later. If it's different, or the row is gone, the plan is out of date and the payment is never moved.
+`scheduler/src/main/java/io/github/vtallahq/rebase/scheduler/claim/RowLevelPaymentClaim.java:58`
 
 **16. The migrator dies halfway. What needs cleaning up?**
 Nothing. Its lease on a batch runs out and another process takes over. Moved rows are checked again. The lease never blocks the
@@ -107,7 +107,7 @@ never cleaned up. `rebase_worker_claim_seconds` shows the first problem, `rebase
 `docs/CONTRACT.md:305`
 
 **20. Did AI write this, and what would you do differently?**
-Say it plainly: AI tools wrote most of the code and tests; I wrote the row-level claim and its test and can explain both. Say so
-only if it's true on the day you're asked. Differently: a new system should save the local time and the zone, not just UTC. Then this
-repair is a recalculation and not a guess.
+Say it plainly: Claude Code agents wrote nearly all of it, the claim and the tests included. I set the goal and the limits, and I
+can explain how it works. Say that last part only if it's true on the day you're asked. Differently: a new system should save
+the local time and the zone, not just UTC. Then this repair is a recalculation and not a guess.
 `docs/decisions/0003-one-due-column.md:12`

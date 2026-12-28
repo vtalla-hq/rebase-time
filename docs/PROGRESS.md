@@ -15,3 +15,5 @@ For whoever continues this work. Rules: `~/portfolio/MASTER2.md`.
   `bash chaos/chaos.sh run --label row-1000 --claim row-level --kills 1000 --kills-per-chunk 20 --rows 8000 --batch 1 --chunks 1`
   in a loop until it prints the verdict. It resumes from `data/chaos/row-1000/`.
 - P1: README, DEFEND, OWNER_TASK as a walkthrough, decision 0004, history scan, fresh clone.
+- Agents: B1 review = delegate "Rebase B1: adversarial review"; site = delegate "Rebase site: a front page". Bench log: WSL ~/rebase-chaos/bench-pairs.md
+- Uncommitted on purpose until the speed result: the switch of the default to row-level (ClaimConfiguration, both application.yml, docker-compose.yml, CONTRACT, decision 0004).
