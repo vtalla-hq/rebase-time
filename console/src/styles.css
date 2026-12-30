@@ -675,7 +675,7 @@ dialog form { display: grid; gap: 0.9rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  button, input, select, textarea, .top nav a, .ledger a, .choice,
+  button, input, select, textarea, .top nav a, .ledger a, .choice, .seg-option,
   .scrubber-marker, .scrubber-bridge, .scrubber-pin, dialog,
   :is(.migrations, .audit, .rows) tbody tr {
     transition: none;

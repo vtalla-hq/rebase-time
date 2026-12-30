@@ -78,9 +78,10 @@ export function SystemProofPage() {
             </code>{' '}
             uses PostgreSQL{' '}
             <code className="mono" translate="no">
-              FOR UPDATE SKIP LOCKED
+              FOR NO KEY UPDATE SKIP LOCKED
             </code>{' '}
-            so non-batch payments keep running.
+            so non-batch payments keep running without blocking foreign-key{' '}
+            <code className="mono" translate="no">KEY SHARE</code> locks.
           </p>
 
           <div className="proof-bars" aria-label="Median p95 start delay comparison">
@@ -146,7 +147,7 @@ export function SystemProofPage() {
           <div className="proof-card-head">
             <h2 id="proof-chaos-heading">Chaos kill ledger &amp; negative controls</h2>
             <span className="proof-card-meta" translate="no">
-              commit 5489b94 · 2026-12-28
+              row-1000: 5489b94 · 2026-12-28
             </span>
           </div>
           <p className="quiet">
@@ -278,7 +279,7 @@ export function SystemProofPage() {
           </div>
           <div className="arch-node is-core">
             <span className="arch-node-name">PostgreSQL + Flyway</span>
-            <span className="arch-node-tech" translate="no">FOR UPDATE SKIP LOCKED</span>
+            <span className="arch-node-tech" translate="no">FOR NO KEY UPDATE SKIP LOCKED</span>
             <span className="arch-node-desc">Single transactional store for payments, migration rows, append-only audit log, and outbox. Row-level leases prevent run/move races.</span>
           </div>
           <div className="arch-node">
