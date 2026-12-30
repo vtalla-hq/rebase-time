@@ -23,6 +23,7 @@ For whoever continues this work. Rules: `~/portfolio/MASTER2.md`.
 - Speed of both claims: "Speed of the two claims, side by side" in `docs/RESULTS.md`.
 - 1,000 kills with the row-level claim, finished 2026-12-28 01:40 EST: 0 double runs, 0 missed runs, 0 lost bookings. Totals
   recomputed from the 66 raw chunks and equal. README, DEFEND 4 and 18, the front page and `chaos/README.md` use this run.
+- Console visual upgrade (`b9febcf`, 2026-12-30): precision horology obsidian-graphite dark & slate-light tokens, integrated demo telemetry strip, interactive `2025c → 2026f` `RebaseScrubber` on Migration view, `System proof` (`#/proof`) view grounded verbatim in `docs/RESULTS.md`, and row day-strip shift connectors. Verified via `npm run check` (`api:check`, `oxlint` 0 warnings, `tsc -b && vite build`, `vitest run` 36/36), `npm run build:demo`, `npm run e2e` (20/20 Playwright + axe-core light/dark desktop/phone), and `1440px`/`390px` screenshot inspection via `e2e/shots.mjs`.
 
 ## Next
 - The coordinator makes the repo public. The front page's GitHub links work once that is done.
