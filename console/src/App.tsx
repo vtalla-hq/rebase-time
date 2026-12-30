@@ -9,6 +9,8 @@ import { MigrationPage } from './screens/MigrationPage'
 import { MigrationsPage } from './screens/MigrationsPage'
 import { ReviewPage } from './screens/ReviewPage'
 import { SignIn } from './screens/SignIn'
+import { SystemProofPage } from './screens/SystemProofPage'
+import { BrandMark } from './ui/common'
 import { states } from './words'
 
 function Page() {
@@ -16,6 +18,7 @@ function Page() {
   const [root, id] = parts
   if (root === 'review') return <ReviewPage query={query} />
   if (root === 'audit') return <AuditPage query={query} />
+  if (root === 'proof') return <SystemProofPage />
   if (root === 'migrations' && id) return <MigrationPage key={id} id={id} query={query} />
   return <MigrationsPage />
 }
@@ -30,7 +33,7 @@ function Nav() {
     <a href={href(`/${key}`)} aria-current={at === key ? 'page' : undefined}>
       {label}
       {n > 0 && (
-        <b>
+        <b className="nav-count">
           {n}
           <span className="sr"> waiting</span>
         </b>
@@ -42,6 +45,7 @@ function Nav() {
       {link('migrations', 'Migrations')}
       {link('review', 'Review', waiting)}
       {link('audit', 'Audit')}
+      {link('proof', 'System proof')}
     </nav>
   )
 }
@@ -86,37 +90,51 @@ function Shell({
       <button className="skip" onClick={() => document.getElementById('main')?.focus()}>
         Skip to content
       </button>
-      <header>
-      {demo && (
-        <p className="demo">
-          <b>Demo data.</b> Every payment and person is made up, and no server is connected.
-        </p>
-      )}
-      <div className="top">
-        <a href={href(hasFront ? '/' : '/migrations')} className="brand">
-          Rebase
-        </a>
-        <Nav />
-        <div className="who">
-          <ThemePicker />
-          {demo ? (
-            <label>
-              <span>Role</span>
-              <select value={role} onChange={(e) => onRole(e.target.value as Role)}>
-                <option value="operator">Operator</option>
-                <option value="auditor">Auditor</option>
-              </select>
-            </label>
-          ) : (
-            <>
-              <span>
-                {subject}, {role}
-              </span>
-              <button onClick={onSignOut}>Sign out</button>
-            </>
-          )}
+      <header className="chrome">
+        <div className="top">
+          <a href={href(hasFront ? '/' : '/migrations')} className="brand" translate="no">
+            <BrandMark />
+            Rebase
+          </a>
+          <Nav />
+          <div className="who">
+            <ThemePicker />
+            {demo ? (
+              <label>
+                <span>Role</span>
+                <select value={role} onChange={(e) => onRole(e.target.value as Role)}>
+                  <option value="operator">Operator</option>
+                  <option value="auditor">Auditor</option>
+                </select>
+              </label>
+            ) : (
+              <>
+                <span className="subject-tag">
+                  {subject}, {role}
+                </span>
+                <button onClick={onSignOut}>Sign out</button>
+              </>
+            )}
+          </div>
         </div>
-      </div>
+        {demo && (
+          <div className="demo-bar">
+            <div className="demo-bar-inner">
+              <p className="demo">
+                <span className="demo-pill">
+                  <i className="demo-dot" aria-hidden="true" />
+                  <b>Demo data.</b>
+                </span>
+                <span>Every payment and person is made up, and no server is connected.</span>
+              </p>
+              <span className="demo-meta mono" aria-hidden="true">
+                <span>tzdata 2025c → 2026f</span>
+                <span className="demo-meta-sep">/</span>
+                <span>in-browser mock API</span>
+              </span>
+            </div>
+          </div>
+        )}
       </header>
       <main id="main" tabIndex={-1}>
         <Page />

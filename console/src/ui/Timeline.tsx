@@ -94,13 +94,18 @@ export function DayStrip({ row }: { row: MigrationRow }) {
   const day = shownDay(row)
   const before = clock && onClock(instant(row.oldDueAt), clock)
   const after = clock && row.proposedDueAt ? onClock(instant(row.proposedDueAt), clock) : null
-  const at = (wall: number) => ({ left: `${Math.min(1, Math.max(0, (wall - day) / (24 * HOUR))) * 100}%` })
+  const pct = (wall: number) => Math.min(1, Math.max(0, (wall - day) / (24 * HOUR))) * 100
+  const at = (wall: number) => ({ left: `${pct(wall)}%` })
   const options = row.proposedDueAt ? [] : [...new Set(row.candidates.map((c) => c.local))]
+  const showShift = before !== null && after !== null && before !== after && !options.length
+  const shiftLeft = showShift ? Math.min(pct(before), pct(after)) : 0
+  const shiftWidth = showShift ? Math.abs(pct(before) - pct(after)) : 0
   return (
     <div className="strip" aria-hidden>
       <i className="grid" style={{ left: '25%' }} />
       <i className="grid noon" style={{ left: '50%' }} />
       <i className="grid" style={{ left: '75%' }} />
+      {showShift && shiftWidth > 0 && <i className="strip-shift" style={{ left: `${shiftLeft}%`, width: `${shiftWidth}%` }} />}
       {before !== null && before !== after && !options.length && <i className="dot before" style={at(before)} />}
       {after !== null && <i className="dot after" style={at(after)} />}
       {options.map((local) => (

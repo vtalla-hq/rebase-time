@@ -112,14 +112,22 @@ export function MigrationsPage() {
                     {m.name}
                   </a>
                 </th>
-                <td role="cell" data-label="Rules">{m.fromTzdb} to {m.toTzdb}</td>
-                <td role="cell" data-label="Status"><b>{statusLabel(m)}</b></td>
-                <td role="cell" data-label="Rollout" className="num">{m.rolloutPercent}%</td>
-                <td role="cell" data-label="To move" className="num">{states(m, 'PLANNED', 'CLAIMED').toLocaleString('en-CA')}</td>
-                <td role="cell" data-label="Moved" className="num">{states(m, 'MOVED', 'VERIFIED').toLocaleString('en-CA')}</td>
-                <td role="cell" data-label="Needs a person" className="num">{states(m, 'NEEDS_REVIEW').toLocaleString('en-CA')}</td>
+                <td role="cell" data-label="Rules">
+                  <span className="rules-chip" translate="no">
+                    <span className="old-ver">{m.fromTzdb}</span> to <span className="new-ver">{m.toTzdb}</span>
+                  </span>
+                </td>
+                <td role="cell" data-label="Status">
+                  <span className={`status-badge ${isActive(m) ? 'is-active' : m.status === 'COMPLETED' ? 'is-done' : 'is-muted'}`}>
+                    {statusLabel(m)}
+                  </span>
+                </td>
+                <td role="cell" data-label="Rollout" className="num mono">{m.rolloutPercent}%</td>
+                <td role="cell" data-label="To move" className="num mono">{states(m, 'PLANNED', 'CLAIMED').toLocaleString('en-CA')}</td>
+                <td role="cell" data-label="Moved" className="num mono">{states(m, 'MOVED', 'VERIFIED').toLocaleString('en-CA')}</td>
+                <td role="cell" data-label="Needs a person" className="num mono">{states(m, 'NEEDS_REVIEW').toLocaleString('en-CA')}</td>
                 <td role="cell" data-label="Started">
-                  {formatUtc(m.createdAt)}
+                  <span className="mono">{formatUtc(m.createdAt)}</span>
                   <small>{m.createdBy}</small>
                 </td>
               </tr>

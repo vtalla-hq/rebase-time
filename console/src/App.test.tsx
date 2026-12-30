@@ -338,3 +338,22 @@ it('shows the front page at #/ in demo mode and opens the console at #/migration
   expect(await screen.findByText('Demo data.')).toBeVisible()
   expect(await screen.findByRole('row', { name: /Prairies, NWT and BC/ })).toBeVisible()
 })
+
+it('scrubs the temporal rebase preview and shows verified benchmark numbers in System proof', async () => {
+  const user = userEvent.setup()
+  const m = await active()
+  window.location.hash = `#/migrations/${m.id}`
+  render(<App demo={demo} />)
+
+  const beforeRadio = await screen.findByRole('radio', { name: /Before \(2025c UTC\)/ })
+  const afterRadio = screen.getByRole('radio', { name: /After \(2026f Rebased\)/ })
+  expect(afterRadio).toBeChecked()
+  await user.click(beforeRadio)
+  expect(beforeRadio).toBeChecked()
+  expect(screen.getByText('0m · 2025c')).toBeVisible()
+
+  await user.click(screen.getByRole('link', { name: 'System proof' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'System proof' })).toBeVisible()
+  expect(screen.getByText('31 ms')).toBeVisible()
+  expect(screen.getByText('0 / 0 / 0')).toBeVisible()
+})

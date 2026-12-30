@@ -40,3 +40,15 @@ export const Loading = ({ children = 'Loading…' }: { children?: ReactNode }) =
 )
 
 export const shortId = (id: string) => id.slice(0, 8)
+
+/** Chronometry mark echoing Rebase's core encoding: hollow amber (old) shifted to solid cyan (rebased). */
+export function BrandMark() {
+  return (
+    <svg className="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="1" y="1" width="22" height="22" rx="4" stroke="var(--rule)" strokeWidth="1.5" fill="var(--surface-inset)" />
+      <line x1="8" y1="12" x2="15.5" y2="12" stroke="var(--new)" strokeWidth="2" />
+      <circle cx="16.5" cy="12" r="3.2" stroke="var(--old)" strokeWidth="1.8" fill="var(--surface-inset)" />
+      <circle cx="7.5" cy="12" r="3.2" fill="var(--new)" />
+    </svg>
+  )
+}

@@ -34,6 +34,9 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['phone', 390, 844]
     await page.goto(`${url}/#/audit`)
     await page.locator('.audit').waitFor()
     await shot('audit')
+    await page.goto(`${url}/#/proof`)
+    await page.locator('.proof-grid').waitFor()
+    await shot('proof', true)
     await page.close()
   }
 }

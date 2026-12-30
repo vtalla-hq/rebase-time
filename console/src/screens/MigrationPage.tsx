@@ -6,6 +6,7 @@ import { go, href } from '../route'
 import { formatUtc } from '../time'
 import { ActionDialog } from '../ui/ActionDialog'
 import { Loading, PageHeading, Problem } from '../ui/common'
+import { RebaseScrubber } from '../ui/RebaseScrubber'
 import { count, standing, STATE, states, statusLabel } from '../words'
 import { RowBrowser } from './RowBrowser'
 
@@ -142,8 +143,16 @@ export function MigrationPage({ id, query }: { id: string; query: URLSearchParam
       <div className="page-head">
         <div>
           <PageHeading>{m.name}</PageHeading>
-          <p className="quiet">
-            Clock rules {m.fromTzdb} to {m.toTzdb}. Scanned by {m.createdBy}, {formatUtc(m.createdAt)}.{' '}
+          <p className="meta-line">
+            <span>
+              Clock rules{' '}
+              <span className="rules-chip" translate="no">
+                <span className="old-ver">{m.fromTzdb}</span> to <span className="new-ver">{m.toTzdb}</span>
+              </span>
+            </span>
+            <span>
+              Scanned by {m.createdBy}, <span className="mono">{formatUtc(m.createdAt)}</span>.
+            </span>
             <a href={href('/audit', { migrationId: id })}>Audit log</a>
           </p>
         </div>
@@ -160,6 +169,7 @@ export function MigrationPage({ id, query }: { id: string; query: URLSearchParam
           <ol className="steps" aria-label="Progress">
             {STEPS.map((s, i) => (
               <li key={s} aria-current={i === step ? 'step' : undefined} className={i < step ? 'past' : ''}>
+                <i className="step-node" aria-hidden="true" />
                 {s}
               </li>
             ))}
@@ -178,6 +188,7 @@ export function MigrationPage({ id, query }: { id: string; query: URLSearchParam
 
       {m.status !== 'SCANNING' && (
         <>
+          <RebaseScrubber migration={m} />
           <nav aria-label="Filter payments">
             <ul className="ledger">
               {pick('repairs', 'All repairs')}

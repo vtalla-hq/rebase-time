@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { href } from '../route'
+import { BrandMark } from '../ui/common'
 import './FrontPage.css'
 
 /**
@@ -250,11 +251,14 @@ export function FrontPage({ themePicker }: { themePicker: ReactNode }) {
       <button className="skip" onClick={() => document.getElementById('main')?.focus()}>
         Skip to content
       </button>
-      <header className="top front-top">
-        <a href={href('/')} className="brand">
-          Rebase
-        </a>
-        <div className="who">{themePicker}</div>
+      <header className="chrome">
+        <div className="top front-top">
+          <a href={href('/')} className="brand" translate="no">
+            <BrandMark />
+            Rebase
+          </a>
+          <div className="who">{themePicker}</div>
+        </div>
       </header>
 
       <main id="main" tabIndex={-1} className="front">

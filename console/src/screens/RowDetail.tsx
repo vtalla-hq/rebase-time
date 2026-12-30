@@ -38,9 +38,9 @@ function TimeRow({ title, ms, clock }: { title: string; ms: number; clock: Clock
       <td>
         {clock ? (
           <>
-            {formatLocal(ms, clock)}
+            <span className="mono">{formatLocal(ms, clock)}</span>
             <small>
-              {clock.zoneId}, <span className="nowrap">{formatOffset(clock.offsetMin)}</span>
+              {clock.zoneId}, <span className="nowrap mono">{formatOffset(clock.offsetMin)}</span>
             </small>
           </>
         ) : (
@@ -48,8 +48,10 @@ function TimeRow({ title, ms, clock }: { title: string; ms: number; clock: Clock
         )}
       </td>
       <td>
-        {formatDate(ms)} {formatTime(ms)}
-        <small>UTC+00:00</small>
+        <span className="mono">
+          {formatDate(ms)} {formatTime(ms)}
+        </span>
+        <small className="mono">UTC+00:00</small>
       </td>
     </tr>
   )
